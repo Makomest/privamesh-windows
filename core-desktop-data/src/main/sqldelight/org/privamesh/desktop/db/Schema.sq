@@ -1,0 +1,120 @@
+-- Local store for the desktop client.
+--
+-- Mirrors the Room entities the Android client uses, which in turn mirror the
+-- SwiftData models on iOS. Columns are named the same on purpose: three clients
+-- reading one protocol should not disagree about what a field is called.
+--
+-- Nothing here is a secret in itself EXCEPT sessionData, which is sealed before
+-- it is written (see SessionVault on iOS): the ratchet state is the conversation.
+
+CREATE TABLE contact (
+    id                   TEXT NOT NULL PRIMARY KEY,
+    displayName          TEXT NOT NULL,
+    prekeyBundleBase64   TEXT NOT NULL,
+    sessionData          BLOB,
+    myEphemeralKeyData   BLOB,
+    isSessionEstablished INTEGER NOT NULL DEFAULT 0,
+    stealthRoot          BLOB,
+    isInitiator          INTEGER NOT NULL DEFAULT 0,
+    sendIndex            INTEGER NOT NULL DEFAULT 0,
+    recvIndex            INTEGER NOT NULL DEFAULT 0,
+    isSelf               INTEGER NOT NULL DEFAULT 0,
+    profileData          BLOB,
+    ownerAddress         TEXT NOT NULL DEFAULT '',
+    myNote               TEXT NOT NULL DEFAULT '',
+    isMuted              INTEGER NOT NULL DEFAULT 0,
+    isFavourite          INTEGER NOT NULL DEFAULT 0,
+    inCircle             INTEGER NOT NULL DEFAULT 0,
+    isBlocked            INTEGER NOT NULL DEFAULT 0,
+    isVerified           INTEGER NOT NULL DEFAULT 0,
+    verifiedAt           INTEGER,
+    knownIdentityKey     BLOB,
+    keyChangedAt         INTEGER,
+    disappearSeconds     INTEGER NOT NULL DEFAULT 0,
+    paymentAddress       TEXT NOT NULL DEFAULT '',
+    createdAt            INTEGER NOT NULL
+);
+
+CREATE INDEX contact_owner ON contact(ownerAddress);
+
+CREATE TABLE message (
+    id              TEXT NOT NULL PRIMARY KEY,
+    contactId       TEXT NOT NULL,
+    body            TEXT NOT NULL,
+    photoKey        TEXT,
+    isOutgoing      INTEGER NOT NULL,
+    sentAt          INTEGER NOT NULL,
+    status          TEXT NOT NULL,
+    isRead          INTEGER NOT NULL DEFAULT 1,
+    kind            TEXT NOT NULL DEFAULT 'text',
+    feeLamports     INTEGER,
+    deliverySeconds REAL,
+    FOREIGN KEY (contactId) REFERENCES contact(id) ON DELETE CASCADE
+);
+
+CREATE INDEX message_contact_time ON message(contactId, sentAt);
+
+-- Contacts ------------------------------------------------------------------
+
+upsertContact:
+INSERT OR REPLACE INTO contact(
+    id, displayName, prekeyBundleBase64, sessionData, myEphemeralKeyData,
+    isSessionEstablished, stealthRoot, isInitiator, sendIndex, recvIndex, isSelf,
+    profileData, ownerAddress, myNote, isMuted, isFavourite, inCircle, isBlocked,
+    isVerified, verifiedAt, knownIdentityKey, keyChangedAt, disappearSeconds,
+    paymentAddress, createdAt
+) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);
+
+contactById:
+SELECT * FROM contact WHERE id = ?;
+
+contactsForOwner:
+SELECT * FROM contact WHERE ownerAddress = ? AND isBlocked = 0 ORDER BY createdAt DESC;
+
+establishedContacts:
+SELECT * FROM contact WHERE ownerAddress = ? AND isSessionEstablished = 1 AND isBlocked = 0;
+
+updateSession:
+UPDATE contact SET sessionData = ?, stealthRoot = ?, isInitiator = ?, isSessionEstablished = 1 WHERE id = ?;
+
+updateRecvIndex:
+UPDATE contact SET recvIndex = ? WHERE id = ?;
+
+updateSendIndex:
+UPDATE contact SET sendIndex = ? WHERE id = ?;
+
+setVerified:
+UPDATE contact SET isVerified = ?, verifiedAt = ? WHERE id = ?;
+
+noteKeyChange:
+UPDATE contact SET knownIdentityKey = ?, keyChangedAt = ?, isVerified = 0, verifiedAt = NULL WHERE id = ?;
+
+acknowledgeKeyChange:
+UPDATE contact SET keyChangedAt = NULL WHERE id = ?;
+
+deleteContact:
+DELETE FROM contact WHERE id = ?;
+
+-- Messages ------------------------------------------------------------------
+
+insertMessage:
+INSERT OR IGNORE INTO message(id, contactId, body, photoKey, isOutgoing, sentAt, status, isRead, kind, feeLamports, deliverySeconds)
+VALUES (?,?,?,?,?,?,?,?,?,?,?);
+
+messagesFor:
+SELECT * FROM message WHERE contactId = ? ORDER BY sentAt ASC;
+
+messageExists:
+SELECT COUNT(*) FROM message WHERE id = ?;
+
+markRead:
+UPDATE message SET isRead = 1 WHERE contactId = ?;
+
+unreadCount:
+SELECT COUNT(*) FROM message WHERE contactId = ? AND isOutgoing = 0 AND isRead = 0;
+
+updateStatus:
+UPDATE message SET status = ? WHERE id = ?;
+
+purgeOlderThan:
+DELETE FROM message WHERE contactId = ? AND sentAt < ?;

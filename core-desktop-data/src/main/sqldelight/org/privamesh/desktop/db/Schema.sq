@@ -74,8 +74,13 @@ SELECT * FROM contact WHERE ownerAddress = ? AND isBlocked = 0 ORDER BY createdA
 establishedContacts:
 SELECT * FROM contact WHERE ownerAddress = ? AND isSessionEstablished = 1 AND isBlocked = 0;
 
-updateSession:
-UPDATE contact SET sessionData = ?, stealthRoot = ?, isInitiator = ?, isSessionEstablished = 1 WHERE id = ?;
+-- One statement for the whole session, because a ratchet written in pieces can
+-- end up able to encrypt but not decrypt.
+saveSession:
+UPDATE contact SET
+    sessionData = ?, myEphemeralKeyData = ?, stealthRoot = ?, isInitiator = ?,
+    sendIndex = ?, recvIndex = ?, isSessionEstablished = ?
+WHERE id = ?;
 
 updateRecvIndex:
 UPDATE contact SET recvIndex = ? WHERE id = ?;

@@ -1,17 +1,15 @@
 package org.privamesh.desktop.data
 
-import org.privamesh.chain.SolanaRpcClient
-
 /**
  * The desktop pays its own network fees, so the user has a balance to keep an eye
  * on. This turns lamports into the two things they actually care about: how many
  * messages are left, and whether it is time to top up.
  *
- * The phones never needed any of this — their fees are sponsored — which is why
+ * The phones never needed any of this - their fees are sponsored - which is why
  * none of it lives in the shared core.
  */
 class FeeWallet(
-    private val rpc: SolanaRpcClient,
+    private val chain: DesktopMessenger.Transport,
     val address: String,
 ) {
     /**
@@ -22,7 +20,7 @@ class FeeWallet(
     val lamportsPerMessage: Long = 10_600
 
     fun balance(): Balance {
-        val lamports = runCatching { rpc.balanceLamports(address) }.getOrElse { return Balance.Unknown }
+        val lamports = runCatching { chain.balanceLamports(address) }.getOrElse { return Balance.Unknown }
         return Balance.Known(lamports, lamports / lamportsPerMessage)
     }
 

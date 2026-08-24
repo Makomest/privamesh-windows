@@ -1,4 +1,4 @@
-# PrivaMesh for Windows — build plan
+# PrivaMesh for Windows - build plan
 
 A desktop client for Windows: landscape two-pane layout, a real installer, and
 full interoperability with the iOS app that is already on the App Store.
@@ -86,7 +86,7 @@ several problems at once.
 A phone subscription is proven to the relay with an Apple JWS receipt, and the
 monthly budget is metered by Apple's `originalTransactionId`
 (`reference/relay/index.ts`). Nothing ties that entitlement to the account, on
-purpose — the blind tokens exist so the relay cannot link who pays to who writes.
+purpose - the blind tokens exist so the relay cannot link who pays to who writes.
 
 There is no StoreKit on Windows, so there is no receipt to present and `/issue`
 would answer `402`. Carrying the entitlement over would mean binding the
@@ -97,9 +97,9 @@ subscription to the account, which is exactly the link the design removes.
 The code path already exists and is switched off on iOS only because the App
 Store build must contain no cryptocurrency:
 
-- `GasWalletService` — a throwaway keypair that pays the fee and signs, so the
+- `GasWalletService` - a throwaway keypair that pays the fee and signs, so the
   user's main wallet never appears on-chain;
-- `MemoTransactionBuilder.send(from:to:…)` — direct submission, no relay.
+- `MemoTransactionBuilder.send(from:to:…)` - direct submission, no relay.
 
 Consequences worth stating plainly:
 
@@ -109,7 +109,7 @@ Consequences worth stating plainly:
 | Requires a subscription | yes, past the free tier | no |
 | Relay involved | yes, signs every tx | **no, not at all** |
 | Cost per message | ours (~$0.0008) | theirs (~$0.0008) |
-| Our cost per desktop user | — | **zero** |
+| Our cost per desktop user | - | **zero** |
 
 A user topping up $5 covers roughly 6 000 messages. The desktop is genuinely
 serverless: nothing of ours sits between two people.
@@ -134,14 +134,14 @@ privamesh.org rather than the Microsoft Store: Store policy on crypto is looser
 than Apple's but still a moving target, and side-loading on Windows is normal.
 
 Keep the store listings and the site copy consistent about which client does
-what — the iOS listing states there is no cryptocurrency in the app, and that
+what - the iOS listing states there is no cryptocurrency in the app, and that
 must stay true of the iOS app.
 
 ---
 
 ## 3. Phases
 
-### Phase 0 — Skeleton and reuse proof (3 days)
+### Phase 0 - Skeleton and reuse proof (3 days)
 
 Gradle multi-project that consumes the three JVM modules from the Android repo
 (composite build or published local artifacts), Compose Desktop window that
@@ -150,7 +150,7 @@ is written until the reuse actually compiles here.
 
 Exit: `./gradlew test` runs the interop vectors on Windows and on the dev machine.
 
-### Phase 1 — Storage and identity (1 week)
+### Phase 1 - Storage and identity (1 week)
 
 - SQLDelight schema mirroring `core-data`: contacts, messages, sessions.
 - Sealed session state, same construction as `SessionVault` on iOS.
@@ -159,7 +159,7 @@ Exit: `./gradlew test` runs the interop vectors on Windows and on the dev machin
 
 Exit: create an account, restore from a phrase, keys survive a restart.
 
-### Phase 2 — Fee wallet and sending (1 week)
+### Phase 2 - Fee wallet and sending (1 week)
 
 The desktop pays its own fees (§2.5), so this replaces the relay integration the
 phones need:
@@ -172,7 +172,7 @@ phones need:
 Exit: a message sent from Windows, paid by the user's own wallet, arrives on an
 iPhone.
 
-### Phase 3 — Delivery loop (4 days)
+### Phase 3 - Delivery loop (4 days)
 
 Desktop has no Doze and no background execution limits, so the iOS approach works
 as-is: poll every 8 seconds while the window is open, back off when minimised.
@@ -183,20 +183,20 @@ come from `core-messaging` already.
 
 Exit: a message sent from an iPhone appears in the Windows client.
 
-### Phase 4 — The two-pane UI (3 weeks)
+### Phase 4 - The two-pane UI (3 weeks)
 
 Conversation list, chat with the same bubble geometry, composer, add contact by
 invite link, QR display (and scanning via webcam if present), profile, safety
 number screen, key-change banner. Same greyscale rules as the phones: no hue,
 attention is a white fill, state is a white stroke.
 
-### Phase 5 — Orbit (1.5 weeks)
+### Phase 5 - Orbit (1.5 weeks)
 
 Port `OrbitGeometry` (already pure Kotlin in the Android repo) and draw it on a
 Compose Canvas sized for the left pane. Mouse drag spins, scroll zooms, hover
 shows the name, click opens the conversation.
 
-### Phase 6 — Packaging and installer (1 week)
+### Phase 6 - Packaging and installer (1 week)
 
 - jpackage produces an MSI and an EXE with a bundled JRE, app icon, Start-menu
   entry, uninstaller, and per-user install by default (no admin prompt).
@@ -207,12 +207,12 @@ shows the name, click opens the conversation.
 **This phase must run on Windows.** jpackage does not cross-compile; a macOS box
 cannot produce an MSI. Use a Windows machine or a `windows-latest` CI runner.
 
-### Phase 7 — Updates, polish, release (1 week)
+### Phase 7 - Updates, polish, release (1 week)
 
 Auto-update against a signed manifest, tray and toast notifications, crash
 handling, first-run experience, and the interop checklist below.
 
-**Total: 8–9 weeks** for one developer who knows Kotlin. Compare with 10–14 weeks
+**Total: 8-9 weeks** for one developer who knows Kotlin. Compare with 10-14 weeks
 for Android, where the crypto layer had to be written from scratch.
 
 ---
@@ -248,7 +248,7 @@ loses messages".
 
 ### 4.4 The user can run out of funds mid-conversation
 
-The desktop pays its own way (§2.5), so the treasury is untouched by it — but the
+The desktop pays its own way (§2.5), so the treasury is untouched by it - but the
 failure mode moves to the user. An empty fee wallet stops sending, and a fee
 spike can empty one that looked comfortable. Warn early, fail loudly, and never
 let a message look sent when it was not.
@@ -277,7 +277,7 @@ privamesh-windows/
 ├── app-desktop/         Compose Desktop UI, window, tray, installer config
 ├── core-desktop-data/   SQLDelight schema, DPAPI-backed secret store
 ├── packaging/           jpackage config, icons, WiX overrides, signing scripts
-├── reference/           iOS source — the protocol specification
+├── reference/           iOS source - the protocol specification
 └── settings.gradle.kts  composite build pulling core-* from ../privamesh-android
 ```
 

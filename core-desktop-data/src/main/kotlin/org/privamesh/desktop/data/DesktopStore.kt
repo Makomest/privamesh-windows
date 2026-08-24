@@ -23,7 +23,7 @@ class DesktopStore(val root: Path) {
     /** Secrets: DPAPI on Windows, the loud dev store elsewhere. */
     val secrets = SecretStores.forThisPlatform(root.resolve("secrets"))
 
-    /** Brute-force counters. Not secrets — they only need to survive a restart. */
+    /** Brute-force counters. Not secrets - they only need to survive a restart. */
     val attempts: AttemptStore = PreferencesAttemptStore()
 
     init {
@@ -49,7 +49,7 @@ class DesktopStore(val root: Path) {
      * Delete everything: database, secrets and counters.
      *
      * "Reset account" has to leave nothing recoverable, so this removes the whole
-     * directory rather than emptying tables — a vacuumed SQLite file can still
+     * directory rather than emptying tables - a vacuumed SQLite file can still
      * hold readable pages.
      */
     fun wipe() {

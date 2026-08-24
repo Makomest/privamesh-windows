@@ -12,9 +12,9 @@ import kotlin.test.assertTrue
 /**
  * The end-to-end path, without a node.
  *
- * [FakeChain] stands in for Solana: submitting records a memo at its destination
+ * [InMemoryChain] stands in for Solana: submitting records a memo at its destination
  * address, scanning reads memos back. That is all the protocol asks of a chain,
- * so everything above it runs for real — X3DH, the ratchet, stealth addressing,
+ * so everything above it runs for real - X3DH, the ratchet, stealth addressing,
  * storage, and the fee check.
  *
  * These are the tests that would catch the desktop drifting away from the phones,
@@ -27,7 +27,7 @@ class MessengerTest {
     private val rootB = createTempDirectory("privamesh-b")
     private val storeA = DesktopStore(rootA)
     private val storeB = DesktopStore(rootB)
-    private val chain = FakeChain()
+    private val chain = InMemoryChain()
 
     private lateinit var alice: DesktopAccount
     private lateinit var bob: DesktopAccount
@@ -39,7 +39,7 @@ class MessengerTest {
         rootB.toFile().deleteRecursively()
     }
 
-    /** Two desktops, each with its own phrase — the model this client ships with. */
+    /** Two desktops, each with its own phrase - the model this client ships with. */
     private fun pair(): Pair<DesktopMessenger, DesktopMessenger> {
         alice = requireNotNull(DesktopAccount.create(storeA.secrets))
         bob = requireNotNull(DesktopAccount.create(storeB.secrets))
@@ -173,26 +173,4 @@ class MessengerTest {
      * Solana, reduced to what the protocol actually uses: memos land at an address
      * and can be read back from it.
      */
-    private class FakeChain : DesktopMessenger.Transport, ChainReader {
-        private val memos = mutableMapOf<String, MutableList<ChainMemo>>()
-        private val balances = mutableMapOf<String, Long>()
-        private var counter = 0
-
-        fun fund(address: String, lamports: Long) { balances[address] = lamports }
-
-        /** Every memo ever submitted, for leak checks. */
-        fun everything(): List<String> = memos.values.flatten().map { it.memo }
-
-        override fun submit(destinationAddress: String, memoBase64: String, signer: Keypair): String {
-            val signature = "sig${counter++}"
-            memos.getOrPut(destinationAddress) { mutableListOf() }
-                .add(ChainMemo(signature = signature, memo = memoBase64, blockTimeSeconds = counter.toLong()))
-            return signature
-        }
-
-        override fun balanceLamports(address: String): Long = balances[address] ?: 0L
-
-        override fun memosAt(address: String, limit: Int): List<ChainMemo> =
-            memos[address].orEmpty().take(limit)
-    }
 }

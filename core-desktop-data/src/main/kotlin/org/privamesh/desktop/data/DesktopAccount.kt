@@ -15,7 +15,7 @@ import org.privamesh.crypto.SecretStore
  * protocol keeps ratchet state on the device, so two devices sharing one identity
  * would overwrite each other's sessions and lose messages without saying a word.
  * Real multi-device means publishing several keys per account and encrypting to
- * all of them — a protocol change across every client, not a desktop feature.
+ * all of them - a protocol change across every client, not a desktop feature.
  *
  * So: contacts see the desktop as a different person, and the user is told that
  * plainly during setup rather than discovering it when a conversation splits.
@@ -24,7 +24,7 @@ class DesktopAccount private constructor(
     val phrase: List<String>,
     private val secrets: SecretStore,
 ) {
-    /** Messaging keys, derived deterministically — the phrase is the only backup. */
+    /** Messaging keys, derived deterministically - the phrase is the only backup. */
     val identity: CryptoIdentity by lazy { CryptoIdentity.derive(phrase) }
 
     /** The Solana account this identity is reachable at. */
@@ -34,7 +34,7 @@ class DesktopAccount private constructor(
      * The key that signs message transactions and pays their fee.
      *
      * Derived from the same phrase, so a restore brings the funds back with the
-     * account. It is a hot key by nature — it signs on every send — which is
+     * account. It is a hot key by nature - it signs on every send - which is
      * exactly why nothing else of value should ever live at this address.
      */
     val feeWallet: Keypair by lazy { WalletDerivation.keypair(phrase) }
@@ -51,7 +51,7 @@ class DesktopAccount private constructor(
          *
          * Returns null when there is none. An UNREADABLE store also returns null,
          * but the caller must not treat that as "no account" and offer to create
-         * one over it — [readState] is there to tell the two apart.
+         * one over it - [readState] is there to tell the two apart.
          */
         fun load(secrets: SecretStore): DesktopAccount? {
             val read = secrets.read(KEY_PHRASE)

@@ -31,8 +31,8 @@ class DesktopMessenger(
      * Putting a memo at an address, and knowing whether we can afford to.
      *
      * This is the seam between the protocol and Solana. It is an interface because
-     * everything above it — X3DH, the ratchet, stealth addressing, storage, the fee
-     * check — is then testable without a node. A serialized transaction cannot be
+     * everything above it - X3DH, the ratchet, stealth addressing, storage, the fee
+     * check - is then testable without a node. A serialized transaction cannot be
      * read back without a parser, and a test should not have to reverse one.
      */
     interface Transport {
@@ -148,7 +148,7 @@ class DesktopMessenger(
      * Pick up conversations that someone else started.
      *
      * The envelope carries the sender's messaging identity key, and on the
-     * sponsored path that is the ONLY thing identifying them — the transaction
+     * sponsored path that is the ONLY thing identifying them - the transaction
      * says nothing, which is the point. So a contact is matched by that key, and
      * a message from someone not in the address book is ignored rather than
      * turned into a stranger's chat.

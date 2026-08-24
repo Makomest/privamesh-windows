@@ -12,7 +12,7 @@ new product.
 
 1. **Reuse, do not rewrite.** `~/Documents/privamesh-android` contains
    `core-crypto`, `core-chain` and `core-messaging` as plain JVM Kotlin modules
-   with no Android dependencies — about 7 000 lines carrying every wire format.
+   with no Android dependencies - about 7 000 lines carrying every wire format.
    Consume them through a Gradle composite build. Copying them creates a second
    implementation that will drift, and a drifted crypto module is a client that
    cannot talk to the phones.
@@ -22,14 +22,14 @@ new product.
    stealth derivation, contact cards, invite links and safety numbers are live on
    mainnet and shared with two other clients.
 4. **The desktop does not use the relay at all.** It creates its own Solana fee
-   wallet and pays for each message directly — no subscription, no blind tokens,
+   wallet and pays for each message directly - no subscription, no blind tokens,
    no server of ours in the path. See PORT-PLAN.md §2.5; the code path exists
    already (`GasWalletService`, `MemoTransactionBuilder.send(from:…)`) and is
    switched off on iOS only because that build must contain no cryptocurrency.
 5. **Read `PORT-PLAN.md` first.** Stack, phases and the four hard problems are
    there.
 
-## Start here — Phase 0
+## Start here - Phase 0
 
 Prove the reuse before writing anything:
 
@@ -50,7 +50,7 @@ Storage and identity (SQLDelight + DPAPI) → fee wallet and sending → the
 ## Layout
 
 Landscape, two panes: contacts/orbit on the left in a resizable column
-(280–420 px), conversation on the right. Collapse to one pane below 900 px width.
+(280-420 px), conversation on the right. Collapse to one pane below 900 px width.
 Minimum window 900×600. Keyboard first: Ctrl+K conversation switcher, Ctrl+N add
 contact, Enter sends, Shift+Enter newline, Ctrl+L locks. Persist window size,
 position, split and last conversation.
@@ -64,7 +64,7 @@ toolkit's default accent colour in.
 
 - **Installer signing.** Unsigned means SmartScreen blocks it. Plan the
   certificate before release.
-- **jpackage does not cross-compile.** The MSI must be built on Windows — use a
+- **jpackage does not cross-compile.** The MSI must be built on Windows - use a
   `windows-latest` CI runner if there is no Windows machine.
 - **Key storage is weaker than a phone's.** DPAPI protects against another user
   and a copied file, not against malware running as that user. Say so in the UI

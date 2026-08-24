@@ -111,7 +111,7 @@ class StoreTest {
         assertTrue(store.secrets.read("phrase") is SecretRead.Missing)
     }
 
-    /** Missing and unreadable must stay distinguishable — see the iOS bug this
+    /** Missing and unreadable must stay distinguishable - see the iOS bug this
      *  prevents: an unreadable passcode looked absent, so the app offered to
      *  create a new one over it. */
     @Test

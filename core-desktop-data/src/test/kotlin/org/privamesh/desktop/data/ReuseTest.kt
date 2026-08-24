@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
  * Phase 0 gate: proves the desktop build actually consumes the SAME protocol
  * modules the Android client uses, rather than a copy that will drift.
  *
- * These are not new crypto tests — the Android repo owns those and asserts them
+ * These are not new crypto tests - the Android repo owns those and asserts them
  * against vectors exported from the shipping iOS app. What is checked here is
  * that the composite build wires up and the identity derived on this platform
  * matches what the phones derive from the same phrase. If that ever stops being

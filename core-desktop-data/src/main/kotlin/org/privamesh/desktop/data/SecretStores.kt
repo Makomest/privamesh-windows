@@ -15,7 +15,7 @@ import java.nio.file.attribute.PosixFilePermissions
  * the worst option. What Windows does offer is DPAPI: the OS encrypts a blob with
  * a key derived from the logged-in Windows account, so another user on the same
  * machine cannot read it and a copied file is useless elsewhere. It does NOT stop
- * malware running as that user — that limit is real and the UI has to say so.
+ * malware running as that user - that limit is real and the UI has to say so.
  *
  * The dev store below exists so the app can be built and run on a developer's
  * machine. It is deliberately loud about being unsafe rather than quietly
@@ -33,7 +33,7 @@ object SecretStores {
 /**
  * Windows: each value is sealed with DPAPI and written as a file.
  *
- * Sealing per value rather than per file keeps the failure contained — one
+ * Sealing per value rather than per file keeps the failure contained - one
  * unreadable entry does not take the rest of the account with it.
  */
 class DpapiSecretStore(private val root: Path) : SecretStore {

@@ -21,7 +21,7 @@ include(":app-desktop")
 include(":core-desktop-data")
 
 // The protocol layers are NOT copied here. They are the same Kotlin modules the
-// Android client uses — plain JVM, no Android dependencies — pulled in as a
+// Android client uses - plain JVM, no Android dependencies - pulled in as a
 // composite build so they cannot drift. A copied crypto module is a client that
 // eventually cannot talk to the phones.
 includeBuild("../privamesh-android") {

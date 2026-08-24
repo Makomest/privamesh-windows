@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 
 /**
  * The desktop account is a separate identity with its own phrase. What matters
- * here is that it is created once, restored exactly, and never quietly replaced —
+ * here is that it is created once, restored exactly, and never quietly replaced -
  * a phrase written over another is an account destroyed.
  */
 class AccountTest {
@@ -74,7 +74,7 @@ class AccountTest {
     }
 
     /** A mistyped phrase derives a valid but DIFFERENT wallet, so the checksum has
-     *  to be checked before anything is stored — otherwise the user just sees an
+     *  to be checked before anything is stored - otherwise the user just sees an
      *  empty account and no explanation. */
     @Test
     fun `restore rejects a phrase that fails its checksum`() {

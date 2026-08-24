@@ -10,6 +10,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.privamesh.chain.Bip39
+import org.privamesh.crypto.ContactCard
+import org.privamesh.crypto.InviteLink
+import org.privamesh.crypto.SafetyNumber
 import org.privamesh.chain.SolanaRpcClient
 import org.privamesh.desktop.data.DesktopAccount
 import org.privamesh.desktop.data.DesktopMessenger
@@ -17,8 +20,8 @@ import org.privamesh.desktop.data.DemoSeed
 import org.privamesh.desktop.data.DesktopStore
 import org.privamesh.desktop.data.SecretStores
 import org.privamesh.desktop.data.FeeWallet
-import org.privamesh.desktop.data.SolanaChainReader
-import org.privamesh.desktop.data.SolanaTransport
+import org.privamesh.desktop.data.DesktopChain
+import org.privamesh.desktop.data.SolanaChain
 import org.privamesh.desktop.db.Contact
 import org.privamesh.desktop.db.Message
 
@@ -33,6 +36,8 @@ import org.privamesh.desktop.db.Message
 class AppState(
     private val store: DesktopStore,
     private val scope: CoroutineScope,
+    /** Solana in the shipped app, an in-memory chain under test. */
+    private val chain: DesktopChain = SolanaChain(SolanaRpcClient(SolanaRpcClient.defaultEndpoints)),
 ) {
     /** Which screen the window is on. */
     sealed interface Screen {
@@ -66,10 +71,45 @@ class AppState(
     /** Set when something the user did could not be done, cleared when they act again. */
     var notice by mutableStateOf<String?>(null)
 
+    /** Which overlay is open, if any. */
+    enum class Panel { ADD_CONTACT, SAFETY_NUMBER, WALLET }
+
+    var panel by mutableStateOf<Panel?>(null)
+        private set
+
+    fun open(panel: Panel) { this.panel = panel; notice = null }
+    fun closePanel() { panel = null }
+
+    /** The contact whose conversation is open. */
+    val selectedContact: Contact?
+        get() = contacts.firstOrNull { it.id == selectedContactId }
+
+    /** My own invite link, for handing to someone. Carries the public bundle only. */
+    val myInviteLink: String?
+        get() {
+            val account = account ?: return null
+            val card = ContactCard(
+                address = account.address,
+                bundle = account.identity.prekeyBundle().base64Encoded,
+            )
+            return InviteLink.url(card)
+        }
+
+    /** The 60 digits to compare with the open contact, or null if they have no key. */
+    val safetyNumber: String?
+        get() {
+            val account = account ?: return null
+            val contact = selectedContact ?: return null
+            return SafetyNumber.digits(
+                myBundleBase64 = account.identity.prekeyBundle().base64Encoded,
+                myAddress = account.address,
+                theirBundleBase64 = contact.prekeyBundleBase64,
+                theirAddress = contact.id,
+            )
+        }
+
     private var messenger: DesktopMessenger? = null
     private var wallet: FeeWallet? = null
-
-    private val rpc by lazy { SolanaRpcClient(SolanaRpcClient.defaultEndpoints) }
 
     // MARK: - Startup
 
@@ -91,8 +131,8 @@ class AppState(
 
     private suspend fun adopt(account: DesktopAccount) {
         this.account = account
-        messenger = DesktopMessenger(store, account, SolanaTransport(rpc), SolanaChainReader(rpc))
-        wallet = FeeWallet(rpc, account.address)
+        messenger = DesktopMessenger(store, account, chain, chain)
+        wallet = FeeWallet(chain, account.address)
         screen = Screen.Main
         refreshContacts()
         refreshBalance()
@@ -184,6 +224,83 @@ class AppState(
             refreshMessages()
             refreshContacts()
             refreshBalance()
+        }
+    }
+
+    /**
+     * Add someone from an invite link.
+     *
+     * The link carries a published bundle, so it is checked before anything is
+     * stored: a malformed one would otherwise become a contact that can never
+     * receive a message.
+     */
+    fun addContact(link: String) {
+        val ownerAddress = account?.address ?: return
+        val card = InviteLink.card(link.trim()) ?: ContactCard.fromQRPayload(link.trim())
+        if (card == null) {
+            notice = "That does not look like a PrivaMesh invite link."
+            return
+        }
+        if (!card.hasValidAddress) {
+            notice = "That link carries an address Solana would not accept."
+            return
+        }
+        if (card.address == ownerAddress) {
+            notice = "That is your own link."
+            return
+        }
+
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                store.db.schemaQueries.upsertContact(
+                    id = card.address,
+                    displayName = card.profile?.nickname?.takeIf { it.isNotBlank() }
+                        ?: card.address.take(8),
+                    prekeyBundleBase64 = card.bundle,
+                    sessionData = null, myEphemeralKeyData = null, isSessionEstablished = 0L,
+                    stealthRoot = null, isInitiator = 0L, sendIndex = 0L, recvIndex = 0L,
+                    isSelf = 0L, profileData = null, ownerAddress = ownerAddress,
+                    myNote = "", isMuted = 0L, isFavourite = 0L, inCircle = 0L, isBlocked = 0L,
+                    isVerified = 0L, verifiedAt = null, knownIdentityKey = null,
+                    keyChangedAt = null, disappearSeconds = 0L, paymentAddress = "",
+                    createdAt = System.currentTimeMillis(),
+                )
+            }
+            refreshContacts()
+            notice = null
+            panel = null
+            select(card.address)
+        }
+    }
+
+    /** Mark the open contact verified, or take the mark off. Manual only. */
+    fun setVerified(verified: Boolean) {
+        val contactId = selectedContactId ?: return
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                store.db.schemaQueries.setVerified(
+                    isVerified = if (verified) 1L else 0L,
+                    verifiedAt = if (verified) System.currentTimeMillis() else null,
+                    id = contactId,
+                )
+            }
+            refreshContacts()
+        }
+    }
+
+    /** Acknowledge a key change so the banner stops. */
+    fun acknowledgeKeyChange() {
+        val contactId = selectedContactId ?: return
+        scope.launch {
+            withContext(Dispatchers.IO) { store.db.schemaQueries.acknowledgeKeyChange(contactId) }
+            refreshContacts()
+        }
+    }
+
+    fun copyToClipboard(text: String) {
+        runCatching {
+            java.awt.Toolkit.getDefaultToolkit().systemClipboard
+                .setContents(java.awt.datatransfer.StringSelection(text), null)
         }
     }
 

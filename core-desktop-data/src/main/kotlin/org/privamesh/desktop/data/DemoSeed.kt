@@ -4,7 +4,7 @@ package org.privamesh.desktop.data
  * Fills a store with one realistic conversation.
  *
  * For screenshots and for looking at the layout with something in it. Guarded by
- * a launch flag and never reached in a normal run — but it writes to the same
+ * a launch flag and never reached in a normal run - but it writes to the same
  * database the user's account uses, so it refuses to touch a store that already
  * has contacts in it.
  */

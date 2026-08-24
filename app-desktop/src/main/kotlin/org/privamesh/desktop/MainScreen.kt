@@ -17,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -32,7 +34,7 @@ import java.util.Locale
 /**
  * The landscape shell: conversations on the left, the open one on the right.
  *
- * The phone layout does not transfer — a single column in a 16:9 window wastes
+ * The phone layout does not transfer - a single column in a 16:9 window wastes
  * most of the screen. Below [SINGLE_PANE_WIDTH] the split stops fitting and one
  * pane is shown at a time, which is also what a narrow window on a laptop becomes.
  */
@@ -55,6 +57,13 @@ fun MainScreen(state: AppState) {
             if (wide || selected != null) {
                 ConversationPane(state, selected, Modifier.weight(1f))
             }
+        }
+
+        when (state.panel) {
+            AppState.Panel.ADD_CONTACT -> AddContactPanel(state, state::closePanel)
+            AppState.Panel.SAFETY_NUMBER -> SafetyNumberPanel(state, state::closePanel)
+            AppState.Panel.WALLET -> WalletPanel(state, state::closePanel)
+            null -> Unit
         }
     }
 }
@@ -95,16 +104,41 @@ private fun ContactsPane(state: AppState, modifier: Modifier = Modifier) {
 @Composable
 private fun AccountHeader(state: AppState) {
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        Text("PrivaMesh", color = Orbit.label3, fontSize = 11.sp)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            state.account?.address?.let { it.take(6) + "…" + it.takeLast(6) } ?: "",
-            color = Orbit.label,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("PrivaMesh", color = Orbit.label3, fontSize = 11.sp)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    state.account?.address?.let { it.take(6) + "…" + it.takeLast(6) } ?: "",
+                    color = Orbit.label,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            IconAction("+", "Add a contact") { state.open(AppState.Panel.ADD_CONTACT) }
+        }
         Spacer(Modifier.height(10.dp))
-        BalanceLine(state.balance)
+        // The balance is also the way in to the wallet: someone who reads "out of
+        // funds" is already looking for where to top up.
+        Box(Modifier.clickable { state.open(AppState.Panel.WALLET) }) {
+            BalanceLine(state.balance)
+        }
+    }
+}
+
+/** A small square affordance, used where a full button would crowd the row. */
+@Composable
+private fun IconAction(glyph: String, label: String, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(30.dp)
+            .background(Orbit.panel, CircleShape)
+            .border(0.75.dp, Orbit.hairline, CircleShape)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = label },
+    ) {
+        Text(glyph, color = Orbit.label, fontSize = 15.sp)
     }
 }
 
@@ -120,8 +154,8 @@ private fun BalanceLine(balance: FeeWallet.Balance) {
     val (text, emphasis) = when (balance) {
         is FeeWallet.Balance.Unknown -> "Balance unavailable" to Orbit.label3
         is FeeWallet.Balance.Known -> when {
-            balance.isEmpty -> "Out of funds — top up to send" to Orbit.label
-            balance.isLow -> "${balance.messagesLeft} messages left — top up soon" to Orbit.label
+            balance.isEmpty -> "Out of funds - top up to send" to Orbit.label
+            balance.isLow -> "${balance.messagesLeft} messages left - top up soon" to Orbit.label
             else -> "${balance.messagesLeft} messages left" to Orbit.label2
         }
     }
@@ -155,7 +189,7 @@ private fun ContactRow(contact: Contact, selected: Boolean, onClick: () -> Unit)
                 }
             }
             if (contact.keyChangedAt != null) {
-                Text("Key changed — verify again", color = Orbit.label2, fontSize = 11.sp)
+                Text("Key changed - verify again", color = Orbit.label2, fontSize = 11.sp)
             }
         }
     }
@@ -191,20 +225,25 @@ private fun ConversationPane(state: AppState, contact: Contact?, modifier: Modif
             return@Column
         }
 
-        ConversationHeader(contact)
+        ConversationHeader(contact) { state.open(AppState.Panel.SAFETY_NUMBER) }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Orbit.hairline))
 
         MessageList(state.messages, Modifier.weight(1f))
 
         state.notice?.let { NoticeBar(it) }
-        if (contact.keyChangedAt != null) KeyChangeBar()
+        if (contact.keyChangedAt != null) {
+            KeyChangeBar(
+                onVerify = { state.open(AppState.Panel.SAFETY_NUMBER) },
+                onDismiss = state::acknowledgeKeyChange,
+            )
+        }
 
         Composer(onSend = state::send)
     }
 }
 
 @Composable
-private fun ConversationHeader(contact: Contact) {
+private fun ConversationHeader(contact: Contact, onVerify: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
@@ -218,8 +257,15 @@ private fun ConversationHeader(contact: Contact) {
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
             )
-            Text("end-to-end encrypted", color = Orbit.label3, fontSize = 11.sp)
+            Text(
+                if (contact.isVerified != 0L) "end-to-end encrypted, verified"
+                else "end-to-end encrypted",
+                color = Orbit.label3,
+                fontSize = 11.sp,
+            )
         }
+        Spacer(Modifier.weight(1f))
+        IconAction("🛡", "Verify contact", onVerify)
     }
 }
 
@@ -304,15 +350,30 @@ private fun NoticeBar(text: String) {
 }
 
 @Composable
-private fun KeyChangeBar() {
+private fun KeyChangeBar(onVerify: () -> Unit, onDismiss: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(Orbit.panel).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column {
+        Column(Modifier.weight(1f)) {
             Text("This contact's key changed", color = Orbit.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text("Compare safety numbers before continuing", color = Orbit.label2, fontSize = 11.sp)
         }
+        Text(
+            "Verify",
+            color = Orbit.label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable(onClick = onVerify).padding(8.dp),
+        )
+        // Dismissing only stops the banner. It does not mark anyone verified,
+        // because nobody but the user can say that.
+        Text(
+            "Dismiss",
+            color = Orbit.label3,
+            fontSize = 12.sp,
+            modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp),
+        )
     }
 }
 

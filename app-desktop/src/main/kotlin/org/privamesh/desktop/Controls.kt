@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
  * The controls, written by hand rather than taken from Material.
  *
  * Not stubbornness: the design rule carried over from the phones is greyscale
- * only — attention is a white fill, state is a white stroke, hierarchy is weight
+ * only - attention is a white fill, state is a white stroke, hierarchy is weight
  * and opacity. Material's buttons arrive with an accent colour and a ripple, and
  * suppressing those everywhere is more code than drawing the two shapes we use.
  */
@@ -77,7 +77,7 @@ fun GhostButton(
     }
 }
 
-/** A square that fills white when checked — the same "attention is a fill" rule. */
+/** A square that fills white when checked - the same "attention is a fill" rule. */
 @Composable
 fun Checkbox(checked: Boolean, onToggle: () -> Unit) {
     Box(

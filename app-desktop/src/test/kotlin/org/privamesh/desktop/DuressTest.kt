@@ -141,4 +141,88 @@ class DuressTest {
         assertFalse(Files.exists(root), "the account directory survived: $root")
         assertNull(DesktopAccount.load(DesktopStore(root).secrets), "the phrase is still readable")
     }
+
+    // MARK: - Cooldown
+
+    /**
+     * Guessing gets slower, and the lock screen says by how much.
+     *
+     * The count is what the UI puts in front of someone waiting. A box that
+     * silently ignores what is typed reads as a broken app, and they have no way
+     * to tell five seconds from five minutes.
+     */
+    @Test
+    fun `repeated wrong codes start a visible cooldown`() {
+        val (store, account) = freshStore()
+        val chain = InMemoryChain().also { it.fund(account.address, 1_000_000) }
+        appOver(store, chain).also { it.setPasscode("1234") }
+
+        val app = appOver(store, chain)
+        app.start()
+        waitFor("the lock screen") { app.screen is AppState.Screen.Locked }
+
+        // The free attempts pass without any wait.
+        repeat(6) {
+            app.unlock("0000")
+            waitFor("attempt ${it + 1}") { app.lockNotice != null || app.lockoutSecondsLeft > 0 }
+        }
+
+        waitFor("the cooldown") { app.lockoutSecondsLeft > 0 }
+        assertTrue(app.screen is AppState.Screen.Locked)
+
+        // While it is counting down, even the right passcode is not looked at:
+        // that is what makes offline guessing expensive.
+        val before = app.lockoutSecondsLeft
+        app.unlock("1234")
+        Thread.sleep(200)
+        assertTrue(app.screen is AppState.Screen.Locked, "the cooldown must hold")
+        assertTrue(app.lockoutSecondsLeft in 1..before)
+    }
+
+    /** The cooldown is stored, so closing the app does not shorten it. */
+    @Test
+    fun `the cooldown survives a restart`() {
+        val (store, account) = freshStore()
+        val chain = InMemoryChain().also { it.fund(account.address, 1_000_000) }
+        appOver(store, chain).also { it.setPasscode("1234") }
+
+        val first = appOver(store, chain)
+        first.start()
+        waitFor("the lock screen") { first.screen is AppState.Screen.Locked }
+        repeat(7) { first.unlock("0000"); Thread.sleep(60) }
+        waitFor("the cooldown") { first.lockoutSecondsLeft > 0 }
+
+        val reopened = appOver(store, chain)
+        reopened.start()
+        waitFor("the lock screen again") { reopened.screen is AppState.Screen.Locked }
+        waitFor("the cooldown to still be there") { reopened.lockoutSecondsLeft > 0 }
+    }
+
+    /**
+     * The duress code is not a way around the cooldown either.
+     *
+     * If it were, someone could hammer the lock screen and then wipe - and more
+     * to the point, an attacker who guessed wrong five times could not be handed
+     * a shortcut the real owner does not have.
+     */
+    @Test
+    fun `the cooldown applies to the duress code too`() {
+        val (store, account) = freshStore()
+        val chain = InMemoryChain().also { it.fund(account.address, 1_000_000) }
+        appOver(store, chain).also {
+            it.setPasscode("1234")
+            it.setDuressPasscode("9999", "1234")
+        }
+
+        val app = appOver(store, chain)
+        app.start()
+        waitFor("the lock screen") { app.screen is AppState.Screen.Locked }
+        repeat(7) { app.unlock("0000"); Thread.sleep(60) }
+        waitFor("the cooldown") { app.lockoutSecondsLeft > 0 }
+
+        app.unlock("9999")
+        Thread.sleep(250)
+        assertTrue(app.screen is AppState.Screen.Locked, "the wipe must not run during a cooldown")
+        assertTrue(java.nio.file.Files.exists(store.root), "nothing should have been erased")
+    }
 }

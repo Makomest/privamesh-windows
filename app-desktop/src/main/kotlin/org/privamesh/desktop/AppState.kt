@@ -153,6 +153,17 @@ class AppState(
     var lockNotice by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * Seconds left in the guessing cooldown, counted down while the lock screen
+     * is up.
+     *
+     * Shown rather than hidden: a passcode box that silently ignores what you
+     * type reads as a broken app, and the person waiting has no idea whether to
+     * try again in five seconds or five minutes.
+     */
+    var lockoutSecondsLeft by mutableStateOf(0L)
+        private set
+
     private var pendingAccount: DesktopAccount? = null
 
     private var messenger: DesktopMessenger? = null
@@ -175,6 +186,7 @@ class AppState(
                 passcodes.isPasscodeSet -> {
                     pendingAccount = existing
                     screen = Screen.Locked
+                    startLockoutTicker()
                 }
                 else -> adopt(existing)
             }
@@ -261,6 +273,7 @@ class AppState(
      * a cooldown for someone whose passcode is perfectly correct.
      */
     fun unlock(passcode: String) {
+        if (lockoutSecondsLeft > 0) return
         if (passcode.isEmpty()) {
             lockNotice = "Enter your passcode."
             return
@@ -277,14 +290,12 @@ class AppState(
                 // indistinguishable from a machine where PrivaMesh was just
                 // installed.
                 PasscodeVault.Verification.Duress -> withContext(Dispatchers.IO) { destroyAccount() }
-                is PasscodeVault.Verification.Incorrect ->
-                    lockNotice = if (result.lockoutRemainingMillis > 0) {
-                        "Wrong passcode. Try again in ${seconds(result.lockoutRemainingMillis)}."
-                    } else {
-                        "Wrong passcode."
-                    }
+                is PasscodeVault.Verification.Incorrect -> {
+                    lockoutSecondsLeft = ceilSeconds(result.lockoutRemainingMillis)
+                    lockNotice = if (result.lockoutRemainingMillis > 0) null else "Wrong passcode."
+                }
                 PasscodeVault.Verification.LockedOut ->
-                    lockNotice = "Too many attempts. Try again in ${seconds(passcodes.lockoutRemainingMillis)}."
+                    lockoutSecondsLeft = ceilSeconds(passcodes.lockoutRemainingMillis)
                 is PasscodeVault.Verification.Unavailable ->
                     lockNotice = "Cannot check the passcode right now: ${result.reason}"
                 PasscodeVault.Verification.NotSet -> pendingAccount?.let { adopt(it) }
@@ -292,9 +303,27 @@ class AppState(
         }
     }
 
-    private fun seconds(millis: Long): String {
-        val total = (millis / 1000).coerceAtLeast(1)
-        return if (total < 60) "$total seconds" else "${total / 60} minutes"
+    private fun ceilSeconds(millis: Long): Long =
+        if (millis <= 0) 0 else (millis + 999) / 1000
+
+    /**
+     * Tick the cooldown down while the lock screen is up.
+     *
+     * Reads the vault rather than counting on its own, so a clock change or a
+     * restart cannot shorten the wait: the deadline is what is stored.
+     */
+    private fun startLockoutTicker() {
+        scope.launch {
+            while (isActive && screen is Screen.Locked) {
+                val remaining = ceilSeconds(passcodes.lockoutRemainingMillis)
+                if (remaining != lockoutSecondsLeft) {
+                    lockoutSecondsLeft = remaining
+                    if (remaining == 0L) lockNotice = null
+                }
+                delay(250)
+            }
+            lockoutSecondsLeft = 0
+        }
     }
 
     /**

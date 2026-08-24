@@ -321,11 +321,16 @@ private fun DuressSection(state: AppState) {
 @Composable
 fun LockScreen(state: AppState) {
     var passcode by remember { mutableStateOf("") }
+    val waiting = state.lockoutSecondsLeft > 0
 
     fun submit() {
         state.unlock(passcode)
         passcode = ""
     }
+
+    // Clear whatever was typed the moment a cooldown starts, so nobody sits
+    // pressing Unlock against a field the app is ignoring.
+    LaunchedEffect(waiting) { if (waiting) passcode = "" }
 
     OrbitBackground {
         Column(
@@ -334,20 +339,34 @@ fun LockScreen(state: AppState) {
         ) {
             Text("PrivaMesh", color = Orbit.label, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text("Enter your passcode", color = Orbit.label2, fontSize = 13.sp)
+            Text(
+                if (waiting) "Too many attempts" else "Enter your passcode",
+                color = Orbit.label2,
+                fontSize = 13.sp,
+            )
 
             Spacer(Modifier.height(24.dp))
             Box(Modifier.width(240.dp)) {
-                DigitsBox(passcode, onSubmit = ::submit) { passcode = it }
+                DigitsBox(passcode, enabled = !waiting, onSubmit = ::submit) { passcode = it }
             }
 
-            state.lockNotice?.let {
+            if (waiting) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "Try again in ${countdown(state.lockoutSecondsLeft)}",
+                    color = Orbit.label,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            state.lockNotice?.takeIf { !waiting }?.let {
                 Spacer(Modifier.height(12.dp))
                 Text(it, color = Orbit.label, fontSize = 12.sp)
             }
 
             Spacer(Modifier.height(20.dp))
-            PrimaryButton("Unlock") { submit() }
+            PrimaryButton("Unlock", enabled = !waiting) { submit() }
 
             Spacer(Modifier.height(20.dp))
             Text(
@@ -395,14 +414,28 @@ private fun InputBox(
     }
 }
 
+/** mm:ss while a cooldown is long, plain seconds while it is short. */
+private fun countdown(seconds: Long): String =
+    if (seconds < 60) "$seconds s" else "%d:%02d".format(seconds / 60, seconds % 60)
+
 /** Digits only, masked. Anything else typed is dropped rather than rejected later. */
 @Composable
-private fun DigitsBox(value: String, onSubmit: () -> Unit = {}, onValueChange: (String) -> Unit) {
+private fun DigitsBox(
+    value: String,
+    enabled: Boolean = true,
+    onSubmit: () -> Unit = {},
+    onValueChange: (String) -> Unit,
+) {
     Spacer(Modifier.height(6.dp))
     BasicTextField(
         value = value,
+        enabled = enabled,
         onValueChange = { input -> onValueChange(input.filter { it.isDigit() }.take(12)) },
-        textStyle = TextStyle(color = Orbit.label, fontSize = 15.sp, fontFamily = FontFamily.Monospace),
+        textStyle = TextStyle(
+            color = if (enabled) Orbit.label else Orbit.label3,
+            fontSize = 15.sp,
+            fontFamily = FontFamily.Monospace,
+        ),
         cursorBrush = SolidColor(Orbit.label),
         visualTransformation = PasswordVisualTransformation('*'),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),

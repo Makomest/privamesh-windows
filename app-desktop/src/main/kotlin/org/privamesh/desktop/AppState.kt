@@ -22,6 +22,7 @@ import org.privamesh.desktop.data.SecretStores
 import org.privamesh.desktop.data.FeeWallet
 import org.privamesh.desktop.data.DesktopChain
 import org.privamesh.desktop.data.SolanaChain
+import org.privamesh.desktop.data.UpdateCheck
 import org.privamesh.desktop.db.Contact
 import org.privamesh.desktop.db.Message
 
@@ -38,6 +39,7 @@ class AppState(
     private val scope: CoroutineScope,
     /** Solana in the shipped app, an in-memory chain under test. */
     private val chain: DesktopChain = SolanaChain(SolanaRpcClient(SolanaRpcClient.defaultEndpoints)),
+    private val updates: UpdateCheck = UpdateCheck(),
 ) {
     /** Which screen the window is on. */
     sealed interface Screen {
@@ -72,7 +74,7 @@ class AppState(
     var notice by mutableStateOf<String?>(null)
 
     /** Which overlay is open, if any. */
-    enum class Panel { ADD_CONTACT, SAFETY_NUMBER, WALLET }
+    enum class Panel { ADD_CONTACT, SAFETY_NUMBER, WALLET, ABOUT }
 
     var panel by mutableStateOf<Panel?>(null)
         private set
@@ -108,6 +110,16 @@ class AppState(
             )
         }
 
+    /** A newer build, if one is published and the user left the check on. */
+    var update by mutableStateOf<UpdateCheck.Result>(UpdateCheck.Result.Unknown)
+        private set
+
+    /** Whether this build asks privamesh.org about newer ones. */
+    var updateChecksEnabled by mutableStateOf(updates.enabled)
+        private set
+
+    val version: String get() = UpdateCheck.installedVersion()
+
     private var messenger: DesktopMessenger? = null
     private var wallet: FeeWallet? = null
 
@@ -137,6 +149,7 @@ class AppState(
         refreshContacts()
         refreshBalance()
         startPolling()
+        checkForUpdates()
         // In demo mode open the seeded conversation, so a screenshot shows the
         // layout with something in it rather than the empty-right-pane state.
         if (demoRequested) contacts.firstOrNull()?.let { select(it.id) }
@@ -295,6 +308,36 @@ class AppState(
             withContext(Dispatchers.IO) { store.db.schemaQueries.acknowledgeKeyChange(contactId) }
             refreshContacts()
         }
+    }
+
+    // MARK: - Updates
+
+    /**
+     * Ask once per launch, quietly.
+     *
+     * Nothing is downloaded here. The result is a link the user can choose to
+     * follow, because a messenger that replaces its own binary is a messenger
+     * that can be made to replace its own binary.
+     */
+    private fun checkForUpdates() {
+        scope.launch {
+            update = withContext(Dispatchers.IO) { updates.check() }
+        }
+    }
+
+    fun setUpdateChecks(enabled: Boolean) {
+        updates.enabled = enabled
+        updateChecksEnabled = enabled
+        if (!enabled) update = UpdateCheck.Result.Unknown else checkForUpdates()
+    }
+
+    fun dismissUpdate() { update = UpdateCheck.Result.Unknown }
+
+    /** Hand a URL to the system browser. Nothing is opened inside the app. */
+    fun openInBrowser(url: String) {
+        runCatching {
+            java.awt.Desktop.getDesktop().browse(java.net.URI(url))
+        }.onFailure { notice = "Could not open $url" }
     }
 
     fun copyToClipboard(text: String) {

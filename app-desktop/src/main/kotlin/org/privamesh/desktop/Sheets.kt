@@ -203,6 +203,69 @@ fun WalletPanel(state: AppState, onClose: () -> Unit) {
     }
 }
 
+/**
+ * What this build is, and the one request it makes to us.
+ *
+ * The update check is the only thing in this client that talks to a server we
+ * run, so the switch for it lives on a screen that says exactly what it sends.
+ */
+@Composable
+fun AboutPanel(state: AppState, onClose: () -> Unit) {
+    Panel(title = "About", onClose = onClose) {
+        Text("PrivaMesh for Windows", color = Orbit.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        Text("Version ${state.version}", color = Orbit.label2, fontSize = 12.sp)
+
+        Spacer(Modifier.height(22.dp))
+        Divider()
+        Spacer(Modifier.height(18.dp))
+
+        Text("Update checks", color = Orbit.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Once per launch this app asks privamesh.org whether a newer version " +
+                "exists. That request carries nothing about you or your account, " +
+                "but it does reveal your IP address and that PrivaMesh is running. " +
+                "Nothing is ever downloaded or installed on its own.",
+            color = Orbit.label2,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+
+        Spacer(Modifier.height(14.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clickable { state.setUpdateChecks(!state.updateChecksEnabled) },
+        ) {
+            Checkbox(checked = state.updateChecksEnabled) {
+                state.setUpdateChecks(!state.updateChecksEnabled)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text("Check for updates", color = Orbit.label, fontSize = 13.sp)
+                Text(
+                    if (state.updateChecksEnabled) "One request per launch"
+                    else "No request is made",
+                    color = Orbit.label3,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(22.dp))
+        Divider()
+        Spacer(Modifier.height(18.dp))
+
+        Text(
+            "Your messages go out as Solana transactions paid for by this machine. " +
+                "There is no message server, and no account of yours on ours.",
+            color = Orbit.label2,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+    }
+}
+
 // MARK: - Pieces
 
 @Composable

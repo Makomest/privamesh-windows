@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.privamesh.desktop.data.DesktopStore
+import org.privamesh.desktop.data.SelfCheck
 
 /**
  * Desktop entry point.
@@ -28,7 +29,16 @@ import org.privamesh.desktop.data.DesktopStore
  * wastes most of the screen. The minimum size is the floor below which that split
  * stops working.
  */
-fun main() = application {
+fun main(args: Array<String>) {
+    // Proves a fresh install works before anyone puts an account in it: SQLite,
+    // DPAPI and TLS all come from a stripped runtime and all fail late.
+    if (args.contains("--self-check")) {
+        kotlin.system.exitProcess(SelfCheck.report())
+    }
+    ui()
+}
+
+private fun ui() = application {
     val windowState = rememberWindowState(width = 1180.dp, height = 760.dp)
 
     // One store and one scope for the life of the process. The store owns a SQLite

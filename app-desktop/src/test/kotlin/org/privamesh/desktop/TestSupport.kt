@@ -6,6 +6,8 @@ import kotlinx.coroutines.SupervisorJob
 import org.privamesh.desktop.data.DesktopAccount
 import org.privamesh.desktop.data.DesktopStore
 import org.privamesh.desktop.data.InMemoryChain
+import org.privamesh.desktop.data.UpdateCheck
+import java.util.prefs.Preferences
 import kotlin.io.path.createTempDirectory
 
 /** A throwaway store per test, so nothing touches the real account on this machine. */
@@ -21,12 +23,15 @@ fun testScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.D
  * reachable, and the polling loop would otherwise hit the network every eight
  * seconds for the length of the run.
  */
-fun readyState(chain: InMemoryChain = InMemoryChain()): AppState {
+fun readyState(
+    chain: InMemoryChain = InMemoryChain(),
+    updates: UpdateCheck = noUpdateCheck(),
+): AppState {
     val store = inMemoryStore()
     val account = requireNotNull(DesktopAccount.create(store.secrets))
     chain.fund(account.address, 1_000_000)
 
-    val state = AppState(store, testScope(), chain)
+    val state = AppState(store, testScope(), chain, updates)
     state.start()
     waitFor("the account to load") { state.screen is AppState.Screen.Main }
     return state
@@ -50,3 +55,13 @@ fun waitFor(what: String, timeoutMillis: Long = 5_000, condition: () -> Boolean)
     }
     throw AssertionError("timed out waiting for $what")
 }
+
+/**
+ * An update check that answers nothing and reaches no network, with its own
+ * preferences node so a test run cannot flip the setting on this machine.
+ */
+fun noUpdateCheck(published: String? = null): UpdateCheck = UpdateCheck(
+    currentVersion = "1.0.0",
+    fetch = { published },
+    prefs = Preferences.userRoot().node("org/privamesh/desktop/test-${System.nanoTime()}"),
+)

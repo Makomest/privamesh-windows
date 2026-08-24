@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.privamesh.desktop.data.FeeWallet
+import org.privamesh.desktop.data.UpdateCheck
 import org.privamesh.desktop.db.Contact
 import org.privamesh.desktop.db.Message
 import java.text.SimpleDateFormat
@@ -44,18 +45,28 @@ fun MainScreen(state: AppState) {
         val wide = maxWidth >= SINGLE_PANE_WIDTH
         val selected = state.contacts.firstOrNull { it.id == state.selectedContactId }
 
-        Row(Modifier.fillMaxSize()) {
-            if (wide || selected == null) {
-                ContactsPane(
-                    state = state,
-                    modifier = if (wide) Modifier.width(320.dp) else Modifier.fillMaxWidth(),
+        Column(Modifier.fillMaxSize()) {
+            (state.update as? UpdateCheck.Result.Available)?.let { available ->
+                UpdateBar(
+                    version = available.version,
+                    onDownload = { state.openInBrowser(available.downloadUrl) },
+                    onDismiss = state::dismissUpdate,
                 )
             }
-            if (wide) {
-                Box(Modifier.width(1.dp).fillMaxHeight().background(Orbit.hairline))
-            }
-            if (wide || selected != null) {
-                ConversationPane(state, selected, Modifier.weight(1f))
+
+            Row(Modifier.fillMaxWidth().weight(1f)) {
+                if (wide || selected == null) {
+                    ContactsPane(
+                        state = state,
+                        modifier = if (wide) Modifier.width(320.dp) else Modifier.fillMaxWidth(),
+                    )
+                }
+                if (wide) {
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(Orbit.hairline))
+                }
+                if (wide || selected != null) {
+                    ConversationPane(state, selected, Modifier.weight(1f))
+                }
             }
         }
 
@@ -63,6 +74,7 @@ fun MainScreen(state: AppState) {
             AppState.Panel.ADD_CONTACT -> AddContactPanel(state, state::closePanel)
             AppState.Panel.SAFETY_NUMBER -> SafetyNumberPanel(state, state::closePanel)
             AppState.Panel.WALLET -> WalletPanel(state, state::closePanel)
+            AppState.Panel.ABOUT -> AboutPanel(state, state::closePanel)
             null -> Unit
         }
     }
@@ -116,6 +128,8 @@ private fun AccountHeader(state: AppState) {
                 )
             }
             IconAction("+", "Add a contact") { state.open(AppState.Panel.ADD_CONTACT) }
+            Spacer(Modifier.width(8.dp))
+            IconAction("i", "About PrivaMesh") { state.open(AppState.Panel.ABOUT) }
         }
         Spacer(Modifier.height(10.dp))
         // The balance is also the way in to the wallet: someone who reads "out of
@@ -123,6 +137,35 @@ private fun AccountHeader(state: AppState) {
         Box(Modifier.clickable { state.open(AppState.Panel.WALLET) }) {
             BalanceLine(state.balance)
         }
+    }
+}
+
+/**
+ * A published newer build.
+ *
+ * A link, not an installer: this app never replaces its own binary, so there is
+ * nothing here that could be made to install something else.
+ */
+@Composable
+private fun UpdateBar(version: String, onDownload: () -> Unit, onDismiss: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Orbit.panel).padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Version $version is available", color = Orbit.label, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(
+            "Download",
+            color = Orbit.label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable(onClick = onDownload).padding(8.dp),
+        )
+        Text(
+            "Later",
+            color = Orbit.label3,
+            fontSize = 12.sp,
+            modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp),
+        )
     }
 }
 

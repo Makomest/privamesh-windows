@@ -157,6 +157,41 @@ class PanelsUiTest {
         onNodeWithText("Mark as verified").assertIsDisplayed()
     }
 
+    // MARK: - Updates and About
+
+    @Test
+    fun `a published newer version is offered as a link, not installed`() {
+        val state = readyState(
+            updates = noUpdateCheck(
+                """{"version":"2.0.0","url":"https://privamesh.org/desktop/PrivaMesh-2.0.0.exe"}""",
+            ),
+        )
+        waitFor("the update check") { state.update is org.privamesh.desktop.data.UpdateCheck.Result.Available }
+
+        val available = state.update as org.privamesh.desktop.data.UpdateCheck.Result.Available
+        assertEquals("2.0.0", available.version)
+        assertTrue(available.downloadUrl.startsWith("https://privamesh.org/"))
+
+        state.dismissUpdate()
+        assertTrue(state.update is org.privamesh.desktop.data.UpdateCheck.Result.Unknown)
+    }
+
+    @Test
+    fun `the About panel says what the update check sends and can switch it off`() = runComposeUiTest {
+        val state = readyState()
+        state.open(AppState.Panel.ABOUT)
+
+        setContent { PrivaMeshTheme { AboutPanel(state) {} } }
+
+        onNodeWithText("Version ${state.version}").assertIsDisplayed()
+        onNodeWithText("Check for updates").assertIsDisplayed()
+        onNodeWithText("One request per launch").assertIsDisplayed()
+
+        onNodeWithText("Check for updates").performClick()
+        waitFor("the setting to flip") { !state.updateChecksEnabled }
+        onNodeWithText("No request is made").assertIsDisplayed()
+    }
+
     // MARK: - Fee wallet
 
     @Test

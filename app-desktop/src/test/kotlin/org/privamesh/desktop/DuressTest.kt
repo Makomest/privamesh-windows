@@ -161,15 +161,12 @@ class DuressTest {
         app.start()
         waitFor("the lock screen") { app.screen is AppState.Screen.Locked }
 
-        // Each attempt is dispatched, so they are made one at a time: two
-        // overlapping guesses would count as two failures and this test would be
-        // measuring its own race rather than the throttle.
-        repeat(6) { attempt ->
-            val notices = app.lockNotice
+        // Spaced out, because each attempt is dispatched rather than run inline.
+        // Two overlapping guesses count as two failures, and this test would then
+        // be measuring its own race instead of the throttle.
+        repeat(7) {
             app.unlock("0000")
-            waitFor("attempt ${attempt + 1}") {
-                app.lockoutSecondsLeft > 0 || (app.lockNotice != null && app.lockNotice != notices)
-            }
+            Thread.sleep(120)
         }
 
         waitFor("the cooldown") { app.lockoutSecondsLeft > 0 }

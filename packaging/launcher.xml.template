@@ -1,0 +1,49 @@
+<!--
+  launch4j configuration for the Windows launcher.
+
+  Why this exists: jpackage produces the launcher for the MSI/EXE installers, but
+  it only runs on Windows. launch4j does the same job from any machine, so a
+  build made here still gets a real PrivaMesh.exe with the app icon, a version
+  resource, and the bundled runtime - rather than a .bat file with no identity in
+  the taskbar.
+
+  @@ placeholders are filled in by the Gradle task.
+-->
+<launch4jConfig>
+  <dontWrapJar>true</dontWrapJar>
+  <headerType>@@HEADER@@</headerType>
+  <jar>app</jar>
+  <outfile>@@OUTFILE@@</outfile>
+  <errTitle>PrivaMesh</errTitle>
+  <chdir>.</chdir>
+  <cmdLine>@@CMDLINE@@</cmdLine>
+  <priority>normal</priority>
+  <supportUrl>https://privamesh.org</supportUrl>
+  <stayAlive>@@STAY_ALIVE@@</stayAlive>
+  <restartOnCrash>false</restartOnCrash>
+  <icon>@@ICON@@</icon>
+  <classPath>
+    <mainClass>org.privamesh.desktop.MainKt</mainClass>
+    <cp>app/*.jar</cp>
+  </classPath>
+  <jre>
+    <path>runtime</path>
+    <bundledJre64Bit>true</bundledJre64Bit>
+    <bundledJreAsFallback>false</bundledJreAsFallback>
+    <jdkPreference>preferJre</jdkPreference>
+    <runtimeBits>64</runtimeBits>
+    <opt>-Dprivamesh.version=@@VERSION@@</opt>
+  </jre>
+  <versionInfo>
+    <fileVersion>@@VERSION@@.0</fileVersion>
+    <txtFileVersion>@@VERSION@@</txtFileVersion>
+    <fileDescription>@@DESCRIPTION@@</fileDescription>
+    <copyright>PrivaMesh</copyright>
+    <productVersion>@@VERSION@@.0</productVersion>
+    <txtProductVersion>@@VERSION@@</txtProductVersion>
+    <productName>PrivaMesh</productName>
+    <companyName>PrivaMesh</companyName>
+    <internalName>PrivaMesh</internalName>
+    <originalFilename>@@FILENAME@@</originalFilename>
+  </versionInfo>
+</launch4jConfig>

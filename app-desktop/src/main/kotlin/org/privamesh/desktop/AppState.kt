@@ -12,10 +12,13 @@ import kotlinx.coroutines.withContext
 import org.privamesh.chain.Bip39
 import org.privamesh.crypto.ContactCard
 import org.privamesh.crypto.InviteLink
+import org.privamesh.crypto.PasscodeVault
 import org.privamesh.crypto.SafetyNumber
 import org.privamesh.chain.SolanaRpcClient
 import org.privamesh.desktop.data.DesktopAccount
 import org.privamesh.desktop.data.DesktopMessenger
+import org.privamesh.desktop.data.DesktopProfile
+import org.privamesh.desktop.data.QrCode
 import org.privamesh.desktop.data.DemoSeed
 import org.privamesh.desktop.data.DesktopStore
 import org.privamesh.desktop.data.SecretStores
@@ -44,6 +47,8 @@ class AppState(
     /** Which screen the window is on. */
     sealed interface Screen {
         data object Loading : Screen
+        /** An account exists and is locked behind a passcode. */
+        data object Locked : Screen
         /** No account on this machine yet. */
         data object Welcome : Screen
         /** A phrase was just generated and has to be written down before continuing. */
@@ -74,7 +79,7 @@ class AppState(
     var notice by mutableStateOf<String?>(null)
 
     /** Which overlay is open, if any. */
-    enum class Panel { ADD_CONTACT, SAFETY_NUMBER, WALLET, ABOUT }
+    enum class Panel { ADD_CONTACT, SAFETY_NUMBER, WALLET, ABOUT, PROFILE, PASSCODE, BIG_QR }
 
     var panel by mutableStateOf<Panel?>(null)
         private set
@@ -86,16 +91,33 @@ class AppState(
     val selectedContact: Contact?
         get() = contacts.firstOrNull { it.id == selectedContactId }
 
-    /** My own invite link, for handing to someone. Carries the public bundle only. */
-    val myInviteLink: String?
+    /** The card other people add: address, public bundle, and a chosen name. */
+    private val myCard: ContactCard?
         get() {
             val account = account ?: return null
-            val card = ContactCard(
+            return ContactCard(
                 address = account.address,
                 bundle = account.identity.prekeyBundle().base64Encoded,
+                profile = profile?.snapshot(),
             )
-            return InviteLink.url(card)
         }
+
+    /** My own invite link, for handing to someone. Carries the public bundle only. */
+    val myInviteLink: String?
+        get() = myCard?.let { InviteLink.url(it) }
+
+    /** The same card as a QR, for a phone to scan off this screen. */
+    val myQrPayload: String?
+        get() = myCard?.qrPayload
+
+    /** What this account calls itself. Not verified by anything, and never identity. */
+    var myNickname by mutableStateOf("")
+        private set
+
+    var myBio by mutableStateOf("")
+        private set
+
+    private var profile: DesktopProfile? = null
 
     /** The 60 digits to compare with the open contact, or null if they have no key. */
     val safetyNumber: String?
@@ -120,6 +142,17 @@ class AppState(
 
     val version: String get() = UpdateCheck.installedVersion()
 
+    /** The app passcode. Shared with the phones' logic, storage is this machine's. */
+    private val passcodes = PasscodeVault(store.secrets, store.attempts)
+
+    val isPasscodeSet: Boolean get() = passcodes.isPasscodeSet
+
+    /** Set while the lock screen is refusing attempts. */
+    var lockNotice by mutableStateOf<String?>(null)
+        private set
+
+    private var pendingAccount: DesktopAccount? = null
+
     private var messenger: DesktopMessenger? = null
     private var wallet: FeeWallet? = null
 
@@ -133,16 +166,25 @@ class AppState(
             if (demoRequested) withContext(Dispatchers.IO) { seedDemo() }
 
             val existing = withContext(Dispatchers.IO) { DesktopAccount.load(store.secrets) }
-            if (existing == null) {
-                screen = Screen.Welcome
-            } else {
-                adopt(existing)
+            when {
+                existing == null -> screen = Screen.Welcome
+                // isPasscodeSet answers YES when the store cannot be read, so an
+                // unreadable store locks the app rather than opening it.
+                passcodes.isPasscodeSet -> {
+                    pendingAccount = existing
+                    screen = Screen.Locked
+                }
+                else -> adopt(existing)
             }
         }
     }
 
     private suspend fun adopt(account: DesktopAccount) {
         this.account = account
+        profile = DesktopProfile(account.address).also {
+            myNickname = it.nickname
+            myBio = it.bio
+        }
         messenger = DesktopMessenger(store, account, chain, chain)
         wallet = FeeWallet(chain, account.address)
         screen = Screen.Main
@@ -205,6 +247,94 @@ class AppState(
             "Word ${validation.position + 1} is not from the BIP-39 list: \"${validation.word}\""
         is Bip39.Validation.BadChecksum ->
             "That phrase is not valid. One of the words is wrong, or two are swapped."
+    }
+
+    // MARK: - Lock screen
+
+    /**
+     * Try a passcode.
+     *
+     * Every outcome the vault distinguishes is kept distinct here. Collapsing
+     * "cannot read the store" into "wrong passcode" would burn attempts and start
+     * a cooldown for someone whose passcode is perfectly correct.
+     */
+    fun unlock(passcode: String) {
+        if (passcode.isEmpty()) {
+            lockNotice = "Enter your passcode."
+            return
+        }
+        scope.launch {
+            when (val result = withContext(Dispatchers.IO) { passcodes.verify(passcode) }) {
+                PasscodeVault.Verification.Correct -> {
+                    lockNotice = null
+                    pendingAccount?.let { adopt(it) }
+                    pendingAccount = null
+                }
+                is PasscodeVault.Verification.Incorrect ->
+                    lockNotice = if (result.lockoutRemainingMillis > 0) {
+                        "Wrong passcode. Try again in ${seconds(result.lockoutRemainingMillis)}."
+                    } else {
+                        "Wrong passcode."
+                    }
+                PasscodeVault.Verification.LockedOut ->
+                    lockNotice = "Too many attempts. Try again in ${seconds(passcodes.lockoutRemainingMillis)}."
+                is PasscodeVault.Verification.Unavailable ->
+                    lockNotice = "Cannot check the passcode right now: ${result.reason}"
+                PasscodeVault.Verification.NotSet -> pendingAccount?.let { adopt(it) }
+            }
+        }
+    }
+
+    private fun seconds(millis: Long): String {
+        val total = (millis / 1000).coerceAtLeast(1)
+        return if (total < 60) "$total seconds" else "${total / 60} minutes"
+    }
+
+    /**
+     * Set, change or remove the passcode.
+     *
+     * [current] is required whenever one is already set: without it, anyone who
+     * walks up to an unlocked window could replace the passcode with their own.
+     */
+    fun setPasscode(new: String, current: String? = null): Boolean {
+        val alreadySet = passcodes.isPasscodeSet
+        if (alreadySet) {
+            if (passcodes.verify(current.orEmpty()) !is PasscodeVault.Verification.Correct) {
+                notice = "That is not your current passcode."
+                return false
+            }
+        }
+        if (new.length < MIN_PASSCODE) {
+            notice = "A passcode is at least $MIN_PASSCODE digits."
+            return false
+        }
+        val stored = passcodes.setPasscode(new, length = new.length, replaceExisting = alreadySet)
+        notice = if (stored) null else "Could not save the passcode on this machine."
+        return stored
+    }
+
+    fun removePasscode(current: String): Boolean {
+        if (passcodes.verify(current) !is PasscodeVault.Verification.Correct) {
+            notice = "That is not your current passcode."
+            return false
+        }
+        passcodes.wipe()
+        notice = null
+        return true
+    }
+
+    // MARK: - Profile
+
+    fun setNickname(value: String) {
+        val profile = profile ?: return
+        profile.nickname = value
+        myNickname = profile.nickname
+    }
+
+    fun setBio(value: String) {
+        val profile = profile ?: return
+        profile.bio = value
+        myBio = profile.bio
     }
 
     // MARK: - Conversations
@@ -340,6 +470,46 @@ class AppState(
         }.onFailure { notice = "Could not open $url" }
     }
 
+    /**
+     * Add someone from a QR that is on the clipboard or in a file.
+     *
+     * A desktop rarely has a camera pointed at the other person's phone, so the
+     * realistic path is a screenshot or a photo: copy the image, or pick the file.
+     */
+    fun addContactFromImage(file: java.io.File? = null) {
+        scope.launch {
+            val payload = withContext(Dispatchers.IO) {
+                val image = if (file != null) {
+                    runCatching { javax.imageio.ImageIO.read(file) }.getOrNull()
+                } else {
+                    clipboardImage()
+                }
+                image?.let { QrCode.decode(it) }
+            }
+            when {
+                payload == null && file == null ->
+                    notice = "No image on the clipboard. Copy a screenshot of the QR first."
+                payload == null ->
+                    notice = "No QR code found in that image."
+                else -> addContact(payload)
+            }
+        }
+    }
+
+    private fun clipboardImage(): java.awt.image.BufferedImage? = runCatching {
+        val clipboard = java.awt.Toolkit.getDefaultToolkit().systemClipboard
+        clipboard.getData(java.awt.datatransfer.DataFlavor.imageFlavor) as? java.awt.Image
+    }.getOrNull()?.let { image ->
+        val width = image.getWidth(null)
+        val height = image.getHeight(null)
+        if (width <= 0 || height <= 0) return@let null
+        java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_RGB).also {
+            val g = it.createGraphics()
+            g.drawImage(image, 0, 0, null)
+            g.dispose()
+        }
+    }
+
     fun copyToClipboard(text: String) {
         runCatching {
             java.awt.Toolkit.getDefaultToolkit().systemClipboard
@@ -397,6 +567,9 @@ class AppState(
 
     private companion object {
         const val POLL_INTERVAL_MILLIS = 8_000L
+
+        /** Same floor as the phones. Four digits is 10 000 guesses. */
+        const val MIN_PASSCODE = 6
 
         val demoRequested: Boolean
             get() = System.getProperty("privamesh.demo") == "true"

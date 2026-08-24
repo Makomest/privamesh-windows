@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.sp
 fun AddContactPanel(state: AppState, onClose: () -> Unit) {
     var input by remember { mutableStateOf("") }
 
-    Panel(title = "Add a contact", onClose = onClose) {
+    OverlayPanel(title = "Add a contact", onClose = onClose) {
         Text(
             "Paste the invite link they sent you.",
             color = Orbit.label2,
@@ -73,8 +73,26 @@ fun AddContactPanel(state: AppState, onClose: () -> Unit) {
             else state.addContact(input)
         }
 
-        Spacer(Modifier.height(28.dp))
-        Divider()
+        Spacer(Modifier.height(20.dp))
+        PanelDivider()
+        Spacer(Modifier.height(20.dp))
+
+        Text("Or add them from a QR", color = Orbit.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "A desktop has no camera pointed at their phone, so take a screenshot " +
+                "of their code, copy it, and paste it here.",
+            color = Orbit.label2,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        GhostButton("Read QR from clipboard") { state.addContactFromImage() }
+        Spacer(Modifier.height(8.dp))
+        GhostButton("Read QR from a file...") { state.pickQrFile() }
+
+        Spacer(Modifier.height(24.dp))
+        PanelDivider()
         Spacer(Modifier.height(20.dp))
 
         Text("Your invite link", color = Orbit.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -111,14 +129,14 @@ fun SafetyNumberPanel(state: AppState, onClose: () -> Unit) {
     val contact = state.selectedContact
     val digits = state.safetyNumber
 
-    Panel(title = "Verify contact", onClose = onClose) {
+    OverlayPanel(title = "Verify contact", onClose = onClose) {
         if (contact == null || digits == null) {
             Text(
                 "The number appears once this contact has a stored key.",
                 color = Orbit.label2,
                 fontSize = 13.sp,
             )
-            return@Panel
+            return@OverlayPanel
         }
 
         Text("Your shared number", color = Orbit.label2, fontSize = 12.sp)
@@ -178,7 +196,7 @@ fun SafetyNumberPanel(state: AppState, onClose: () -> Unit) {
  */
 @Composable
 fun WalletPanel(state: AppState, onClose: () -> Unit) {
-    Panel(title = "Fee wallet", onClose = onClose) {
+    OverlayPanel(title = "Fee wallet", onClose = onClose) {
         Text(
             "Each message is a Solana transaction, and this desktop pays for its " +
                 "own. Nothing of ours sits in the path.",
@@ -198,7 +216,7 @@ fun WalletPanel(state: AppState, onClose: () -> Unit) {
         }
 
         Spacer(Modifier.height(22.dp))
-        Divider()
+        PanelDivider()
         Spacer(Modifier.height(18.dp))
 
         Text("Before you fund it", color = Orbit.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -230,13 +248,13 @@ fun WalletPanel(state: AppState, onClose: () -> Unit) {
  */
 @Composable
 fun AboutPanel(state: AppState, onClose: () -> Unit) {
-    Panel(title = "About", onClose = onClose) {
+    OverlayPanel(title = "About", onClose = onClose) {
         Text("PrivaMesh for Windows", color = Orbit.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         Text("Version ${state.version}", color = Orbit.label2, fontSize = 12.sp)
 
         Spacer(Modifier.height(22.dp))
-        Divider()
+        PanelDivider()
         Spacer(Modifier.height(18.dp))
 
         Text("Update checks", color = Orbit.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -272,7 +290,7 @@ fun AboutPanel(state: AppState, onClose: () -> Unit) {
         }
 
         Spacer(Modifier.height(22.dp))
-        Divider()
+        PanelDivider()
         Spacer(Modifier.height(18.dp))
 
         Text(
@@ -292,7 +310,7 @@ private fun shortened(link: String, keep: Int = 28): String =
 // MARK: - Pieces
 
 @Composable
-private fun Panel(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun OverlayPanel(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Box(
         Modifier.fillMaxSize().background(Orbit.bg0.copy(alpha = 0.72f)).clickable(onClick = onClose),
         contentAlignment = Alignment.Center,
@@ -300,7 +318,7 @@ private fun Panel(title: String, onClose: () -> Unit, content: @Composable Colum
         Column(
             modifier = Modifier
                 .width(560.dp)
-                .heightIn(max = 620.dp)
+                .heightIn(max = 720.dp)
                 .background(Orbit.bg1, RoundedCornerShape(16.dp))
                 .border(0.75.dp, Orbit.hairline, RoundedCornerShape(16.dp))
                 // Swallow clicks inside the panel so they do not close it.
@@ -325,7 +343,7 @@ private fun Panel(title: String, onClose: () -> Unit, content: @Composable Colum
 }
 
 @Composable
-private fun Divider() {
+fun PanelDivider() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(Orbit.hairline))
 }
 

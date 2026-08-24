@@ -61,6 +61,9 @@ private fun ui() = application {
         onCloseRequest = ::exitApplication,
         state = windowState,
         title = "PrivaMesh",
+        // Taskbar and title bar. Without it Compose shows its own default mark,
+        // which is how a shipped build ends up looking like somebody's demo.
+        icon = appIcon(),
     ) {
         // Compose does not enforce a minimum, and a 400px window renders the two
         // panes as unusable slivers.
@@ -69,6 +72,7 @@ private fun ui() = application {
         PrivaMeshTheme {
             when (val screen = state.screen) {
                 AppState.Screen.Loading -> Splash()
+                AppState.Screen.Locked -> LockScreen(state)
                 AppState.Screen.Welcome -> WelcomeScreen(state)
                 is AppState.Screen.ShowPhrase -> PhraseScreen(screen.words, state::phraseAcknowledged)
                 AppState.Screen.Restore -> RestoreScreen(state)
@@ -76,6 +80,22 @@ private fun ui() = application {
             }
         }
     }
+}
+
+/**
+ * The window icon, loaded from resources.
+ *
+ * Returns null rather than throwing if the resource is missing: a build with no
+ * icon should still open a window.
+ */
+@Composable
+private fun appIcon(): androidx.compose.ui.graphics.painter.Painter? = remember {
+    runCatching {
+        val stream = object {}.javaClass.getResourceAsStream("/app-icon.png") ?: return@runCatching null
+        androidx.compose.ui.graphics.painter.BitmapPainter(
+            stream.use { androidx.compose.ui.res.loadImageBitmap(it) },
+        )
+    }.getOrNull()
 }
 
 @Composable

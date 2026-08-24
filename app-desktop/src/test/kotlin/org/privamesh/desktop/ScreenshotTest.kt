@@ -69,5 +69,15 @@ class ScreenshotTest {
 
         state.open(AppState.Panel.ABOUT)
         render("about") { MainScreen(state) }
+
+        state.setNickname("Roni")
+        state.open(AppState.Panel.PROFILE)
+        render("profile") { MainScreen(state) }
+
+        state.open(AppState.Panel.PASSCODE)
+        render("passcode") { MainScreen(state) }
+
+        val locked = readyState().also { it.setPasscode("135790") }
+        render("lock") { LockScreen(locked) }
     }
 }

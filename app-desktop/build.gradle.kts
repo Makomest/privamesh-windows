@@ -173,41 +173,99 @@ val portableWindows by tasks.registering(Sync::class) {
             )
         }
 
-        val classpath = "%~dp0app\\*"
-        File(stage.get().asFile, "PrivaMesh.bat").writeText(
-            """
-            @echo off
-            rem Portable launcher. javaw, not java, so no console window opens.
-            start "" "%~dp0runtime\bin\javaw.exe" -Dprivamesh.version=$appVersion -cp "$classpath" org.privamesh.desktop.MainKt %*
-            """.trimIndent() + "\r\n",
-        )
-        File(stage.get().asFile, "self-check.bat").writeText(
-            """
-            @echo off
-            rem Proves SQLite, TLS and DPAPI work on this machine before an account
-            rem is created on it. Nothing here touches a real account.
-            "%~dp0runtime\bin\java.exe" -Dprivamesh.version=$appVersion -cp "$classpath" org.privamesh.desktop.MainKt --self-check
-            pause
-            """.trimIndent() + "\r\n",
-        )
-        File(stage.get().asFile, "READ-ME-FIRST.txt").writeText(
-            """
-            PrivaMesh for Windows - portable build $appVersion
+        // Real executables, not .bat files. A .bat has no icon, shows a console
+        // flash, and gives the taskbar nothing to identify - which is most of
+        // what "it does not look like an installed app" comes down to.
+        val launch4j = (project.findProperty("launch4j") as String?)
+        if (launch4j == null) {
+            logger.lifecycle("No -Plaunch4j=<launch4j dir>: writing .bat launchers instead of .exe")
+            writeBatchLaunchers(stage.get().asFile, appVersion)
+        } else {
+            buildLauncher(
+                launch4j = File(launch4j),
+                outFile = File(stage.get().asFile, "PrivaMesh.exe"),
+                headerType = "gui",
+                description = "PrivaMesh",
+                version = appVersion,
+            )
+            buildLauncher(
+                launch4j = File(launch4j),
+                outFile = File(stage.get().asFile, "PrivaMesh-self-check.exe"),
+                headerType = "console",
+                description = "PrivaMesh self-check",
+                version = appVersion,
+                stayAlive = true,
+                cmdLine = "--self-check",
+            )
+        }
 
-            This is a folder you unzip and run. It is NOT the installer, and it is
-            not signed, so Windows may warn about it.
+        copyInstallScripts(stage.get().asFile, appVersion)
+    }
+}
 
-            1. Run self-check.bat first. Every line should say ok.
-            2. Run PrivaMesh.bat to start the app.
+/**
+ * Wrap the app image in a Windows executable.
+ *
+ * launch4j ships its own windres and ld, so this works from a machine that is not
+ * Windows. The result is an ordinary PE binary: icon, version resource, and the
+ * bundled runtime next to it.
+ */
+fun Task.buildLauncher(
+    launch4j: File,
+    outFile: File,
+    headerType: String,
+    description: String,
+    version: String,
+    stayAlive: Boolean = false,
+    /** Fixed arguments the launcher always passes, before the user's own. */
+    cmdLine: String = "",
+) {
+    val template = rootProject.file("packaging/launcher.xml.template").readText()
+    val config = File(temporaryDir, "${outFile.nameWithoutExtension}.xml")
+    config.writeText(
+        template
+            .replace("@@OUTFILE@@", outFile.absolutePath)
+            .replace("@@HEADER@@", headerType)
+            .replace("@@STAY_ALIVE@@", stayAlive.toString())
+            .replace("@@ICON@@", rootProject.file("packaging/PrivaMesh.ico").absolutePath)
+            .replace("@@VERSION@@", version)
+            .replace("@@DESCRIPTION@@", description)
+            .replace("@@FILENAME@@", outFile.name)
+            .replace("@@CMDLINE@@", cmdLine),
+    )
 
-            Your account lives in %APPDATA%\PrivaMesh and is sealed with DPAPI, so
-            it is tied to this Windows account on this machine. Deleting that
-            folder deletes the account: the recovery phrase is the only copy.
+    val jar = File(launch4j, "launch4j.jar")
+    require(jar.isFile) { "no launch4j.jar in $launch4j" }
+    project.exec {
+        workingDir = launch4j
+        commandLine("${System.getProperty("java.home")}/bin/java", "-jar", jar.absolutePath, config.absolutePath)
+    }
+}
 
-            This desktop is a separate identity from the phone app, with its own
-            recovery phrase, and it pays its own Solana fees.
-            """.trimIndent().replace("\n", "\r\n") + "\r\n",
-        )
+/** Fallback when launch4j is not available: works, but has no icon. */
+fun writeBatchLaunchers(stage: File, version: String) {
+    val classpath = "%~dp0app\\*"
+    File(stage, "PrivaMesh.bat").writeText(
+        """
+        @echo off
+        start "" "%~dp0runtime\bin\javaw.exe" -Dprivamesh.version=$version -cp "$classpath" org.privamesh.desktop.MainKt %*
+        """.trimIndent() + "\r\n",
+    )
+    File(stage, "PrivaMesh-self-check.bat").writeText(
+        """
+        @echo off
+        "%~dp0runtime\bin\java.exe" -Dprivamesh.version=$version -cp "$classpath" org.privamesh.desktop.MainKt --self-check
+        pause
+        """.trimIndent() + "\r\n",
+    )
+}
+
+/** The installer and its uninstaller, both plain scripts. See packaging/README.md. */
+fun Project.copyInstallScripts(stage: File, version: String) {
+    listOf("Install.cmd", "install.ps1", "uninstall.ps1", "READ-ME-FIRST.txt").forEach { name ->
+        val source = rootProject.file("packaging/$name")
+        require(source.isFile) { "missing packaging/$name" }
+        File(stage, name).writeText(source.readText().replace("@@VERSION@@", version))
     }
 }
 

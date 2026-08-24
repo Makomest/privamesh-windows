@@ -1,0 +1,56 @@
+package org.privamesh.desktop.data
+
+import org.privamesh.crypto.ProfileSnapshot
+import java.util.prefs.Preferences
+
+/**
+ * The name and one-line bio someone chooses for themselves.
+ *
+ * Kept per account address, because one machine can hold a different account
+ * after a restore and the previous owner's name must not carry over onto it.
+ *
+ * None of this is verified by anything, and it must never be treated as identity:
+ * anyone can call themselves anything. The safety number is the only thing that
+ * says who is on the other end.
+ */
+class DesktopProfile(
+    private val address: String,
+    private val prefs: Preferences = Preferences.userRoot().node("org/privamesh/desktop/profile"),
+) {
+    var nickname: String
+        get() = prefs.get(key(NICKNAME), "").take(MAX_NICKNAME)
+        set(value) {
+            prefs.put(key(NICKNAME), value.trim().take(MAX_NICKNAME))
+            prefs.flush()
+        }
+
+    var bio: String
+        get() = prefs.get(key(BIO), "").take(MAX_BIO)
+        set(value) {
+            prefs.put(key(BIO), value.trim().take(MAX_BIO))
+            prefs.flush()
+        }
+
+    /** What other people see, or null when nothing has been set. */
+    fun snapshot(): ProfileSnapshot? {
+        val nickname = nickname
+        val bio = bio
+        return if (nickname.isBlank() && bio.isBlank()) null
+        else ProfileSnapshot(nickname = nickname, bio = bio)
+    }
+
+    /** The name to show for this account when none was chosen. */
+    fun displayName(): String = nickname.ifBlank { address.take(8) }
+
+    private fun key(field: String) = "$address.$field"
+
+    private companion object {
+        const val NICKNAME = "nickname"
+        const val BIO = "bio"
+
+        /** Enough for a name, short enough that a card stays a card. Every byte
+         *  here rides in the QR, which is already near what a QR can hold. */
+        const val MAX_NICKNAME = 32
+        const val MAX_BIO = 140
+    }
+}

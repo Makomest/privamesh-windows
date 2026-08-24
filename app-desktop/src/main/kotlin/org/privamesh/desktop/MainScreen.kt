@@ -77,6 +77,9 @@ fun MainScreen(state: AppState) {
             AppState.Panel.SAFETY_NUMBER -> SafetyNumberPanel(state, state::closePanel)
             AppState.Panel.WALLET -> WalletPanel(state, state::closePanel)
             AppState.Panel.ABOUT -> AboutPanel(state, state::closePanel)
+            AppState.Panel.PROFILE -> ProfilePanel(state, state::closePanel)
+            AppState.Panel.PASSCODE -> PasscodePanel(state, state::closePanel)
+            AppState.Panel.BIG_QR -> BigQrPanel(state, state::closePanel)
             null -> Unit
         }
     }
@@ -119,11 +122,15 @@ private fun ContactsPane(state: AppState, modifier: Modifier = Modifier) {
 private fun AccountHeader(state: AppState) {
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            Column(
+                Modifier.weight(1f).clickable { state.open(AppState.Panel.PROFILE) },
+            ) {
                 Text("PrivaMesh", color = Orbit.label3, fontSize = 11.sp)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    state.account?.address?.let { it.take(6) + "…" + it.takeLast(6) } ?: "",
+                    state.myNickname.ifBlank {
+                        state.account?.address?.let { it.take(6) + "…" + it.takeLast(6) } ?: ""
+                    },
                     color = Orbit.label,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,

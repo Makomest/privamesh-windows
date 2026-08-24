@@ -38,6 +38,12 @@ dependencies {
     // DPAPI on Windows. Only loaded there; the dev store is used elsewhere.
     implementation("net.java.dev.jna:jna-platform:5.15.0")
 
+    // QR, both directions: shown on screen for a phone to scan, and read back
+    // out of a screenshot, since a desktop usually has no camera pointed at the
+    // other person's phone.
+    api("com.google.zxing:core:3.5.3")
+    implementation("com.google.zxing:javase:3.5.3")
+
     testImplementation(kotlin("test"))
 }
 

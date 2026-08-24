@@ -1,0 +1,33 @@
+PrivaMesh for Windows @@VERSION@@
+
+INSTALL
+  Double-click Install.cmd
+
+  It installs for your Windows account only, needs no administrator, and puts
+  PrivaMesh in your Start menu. Windows may warn that the file is unrecognised:
+  this build is not signed with a code-signing certificate yet.
+
+  You do not need Java. It is included.
+
+FIRST RUN
+  The installer runs a self-check and prints four lines, all of which should say
+  "ok". They prove this machine can store your account, reach the network, and
+  seal your keys with Windows DPAPI.
+
+YOUR ACCOUNT
+  Lives in %APPDATA%\PrivaMesh, sealed to this Windows account on this machine.
+  Another user on the same PC cannot read it, and copying the folder to another
+  machine gives them nothing.
+
+  Your recovery phrase is the only copy of your account. Nobody can reset it,
+  including us. Write it down on paper.
+
+THIS DESKTOP IS NOT YOUR PHONE
+  It is a separate identity, with its own recovery phrase, its own contacts, and
+  its own Solana wallet that pays for the messages you send from it. Conversations
+  on your phone stay on your phone.
+
+UNINSTALL
+  Settings > Apps > PrivaMesh, or run uninstall.ps1 from the install folder.
+  Uninstalling leaves your account in place. Deleting %APPDATA%\PrivaMesh
+  destroys it.

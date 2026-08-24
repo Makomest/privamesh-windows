@@ -42,6 +42,8 @@ import java.util.Locale
 @Composable
 fun MainScreen(state: AppState) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Orbit.bg0)) {
+        OrbitBackground()
+
         val wide = maxWidth >= SINGLE_PANE_WIDTH
         val selected = state.contacts.firstOrNull { it.id == state.selectedContactId }
 
@@ -227,14 +229,29 @@ private fun ContactRow(contact: Contact, selected: Boolean, onClick: () -> Unit)
                 )
                 if (contact.isVerified != 0L) {
                     Spacer(Modifier.width(6.dp))
-                    // A shield means the user compared safety numbers by hand.
-                    Text("🛡", fontSize = 11.sp)
+                    VerifiedMark()
                 }
             }
             if (contact.keyChangedAt != null) {
                 Text("Key changed - verify again", color = Orbit.label2, fontSize = 11.sp)
             }
         }
+    }
+}
+
+/**
+ * The mark for a contact whose safety number the user compared by hand.
+ *
+ * Drawn, not an emoji: the platform renders emoji in full colour, and the whole
+ * design spends no colour at all - attention is a white fill and nothing else.
+ */
+@Composable
+private fun VerifiedMark() {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(13.dp).background(Orbit.label, CircleShape),
+    ) {
+        Text("✓", color = Orbit.ink, fontSize = 8.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -308,7 +325,7 @@ private fun ConversationHeader(contact: Contact, onVerify: () -> Unit) {
             )
         }
         Spacer(Modifier.weight(1f))
-        IconAction("🛡", "Verify contact", onVerify)
+        IconAction("✓", "Verify contact", onVerify)
     }
 }
 

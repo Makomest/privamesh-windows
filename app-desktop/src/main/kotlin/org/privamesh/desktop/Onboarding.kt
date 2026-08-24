@@ -188,13 +188,12 @@ private fun WordCell(index: Int, word: String) {
 
 @Composable
 private fun Centered(content: @Composable ColumnScope.() -> Unit) {
-    Box(
-        Modifier.fillMaxSize().background(Orbit.bg0),
-        contentAlignment = Alignment.Center,
-    ) {
+    OrbitBackground {
         Column(
+            modifier = Modifier.align(Alignment.Center)
+                .verticalScroll(rememberScrollState())
+                .padding(40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.verticalScroll(rememberScrollState()).padding(40.dp),
             content = content,
         )
     }

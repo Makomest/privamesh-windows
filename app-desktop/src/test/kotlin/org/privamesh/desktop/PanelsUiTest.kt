@@ -82,7 +82,11 @@ class PanelsUiTest {
 
         setContent { PrivaMeshTheme { AddContactPanel(state) {} } }
 
-        onNodeWithText(requireNotNull(state.myInviteLink)).assertIsDisplayed()
+        // Shown short, because the full link is several hundred characters. The
+        // head is enough to tell it apart, and Copy hands over the whole thing.
+        val link = requireNotNull(state.myInviteLink)
+        onNodeWithText(link.take(28), substring = true).assertIsDisplayed()
+        onNodeWithText("Copy link").assertIsDisplayed()
         // The link carries a published bundle. The phrase is the account itself
         // and must never appear on a screen whose whole purpose is handing
         // something to another person.

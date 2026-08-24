@@ -40,21 +40,38 @@ fun AddContactPanel(state: AppState, onClose: () -> Unit) {
         )
         Spacer(Modifier.height(14.dp))
 
-        BasicTextField(
-            value = input,
-            onValueChange = { input = it; state.notice = null },
-            textStyle = TextStyle(color = Orbit.label, fontSize = 13.sp, fontFamily = FontFamily.Monospace),
-            cursorBrush = SolidColor(Orbit.label),
-            modifier = Modifier
+        Box(
+            Modifier
                 .fillMaxWidth()
                 .height(76.dp)
                 .background(Orbit.panel, RoundedCornerShape(12.dp))
                 .border(0.75.dp, Orbit.hairline, RoundedCornerShape(12.dp))
                 .padding(12.dp),
-        )
+        ) {
+            if (input.isEmpty()) {
+                Text("https://privamesh.org/i/...", color = Orbit.label3, fontSize = 13.sp)
+            }
+            BasicTextField(
+                value = input,
+                onValueChange = { input = it; state.notice = null },
+                textStyle = TextStyle(color = Orbit.label, fontSize = 13.sp, fontFamily = FontFamily.Monospace),
+                cursorBrush = SolidColor(Orbit.label),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        state.notice?.let {
+            Spacer(Modifier.height(10.dp))
+            Text(it, color = Orbit.label, fontSize = 12.sp, lineHeight = 18.sp)
+        }
 
         Spacer(Modifier.height(14.dp))
-        PrimaryButton("Add", enabled = input.isNotBlank()) { state.addContact(input) }
+        // Always enabled, and it says what is missing. A button that silently
+        // does nothing is the defect that got the iOS build rejected twice.
+        PrimaryButton("Add") {
+            if (input.isBlank()) state.notice = "Paste the invite link they sent you first."
+            else state.addContact(input)
+        }
 
         Spacer(Modifier.height(28.dp))
         Divider()
@@ -72,7 +89,9 @@ fun AddContactPanel(state: AppState, onClose: () -> Unit) {
         Spacer(Modifier.height(10.dp))
 
         val link = state.myInviteLink
-        SelectableBlock(link ?: "Not available yet")
+        // Shown short. The link carries a whole prekey bundle, so printed in full
+        // it is several hundred characters and buries the rest of the screen.
+        SelectableBlock(link?.let { shortened(it) } ?: "Not available yet", monospace = true)
         if (link != null) {
             Spacer(Modifier.height(10.dp))
             GhostButton("Copy link") { state.copyToClipboard(link) }
@@ -265,6 +284,10 @@ fun AboutPanel(state: AppState, onClose: () -> Unit) {
         )
     }
 }
+
+/** Head and tail of a long link, enough to tell two of them apart. */
+private fun shortened(link: String, keep: Int = 28): String =
+    if (link.length <= keep * 2) link else link.take(keep) + "..." + link.takeLast(keep / 2)
 
 // MARK: - Pieces
 

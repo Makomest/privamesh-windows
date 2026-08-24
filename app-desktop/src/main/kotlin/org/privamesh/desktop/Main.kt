@@ -80,7 +80,12 @@ private fun ui() = application {
 
 @Composable
 private fun Splash() {
-    Box(Modifier.fillMaxSize().background(Orbit.bg0), contentAlignment = Alignment.Center) {
-        Text("PrivaMesh", color = Orbit.label3, fontSize = 15.sp)
+    OrbitBackground {
+        Text(
+            "PrivaMesh",
+            color = Orbit.label3,
+            fontSize = 15.sp,
+            modifier = Modifier.align(Alignment.Center),
+        )
     }
 }

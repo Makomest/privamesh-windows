@@ -85,12 +85,12 @@ fun Checkbox(checked: Boolean, onToggle: () -> Unit) {
         modifier = Modifier
             .size(20.dp)
             .background(
-                if (checked) Orbit.label else Orbit.bg0,
+                if (checked) Orbit.label else Orbit.bg0.copy(alpha = 0.6f),
                 RoundedCornerShape(5.dp),
             )
             .border(
                 0.75.dp,
-                if (checked) Orbit.label else Orbit.hairline,
+                if (checked) Orbit.label else Orbit.label3,
                 RoundedCornerShape(5.dp),
             )
             .clickable(onClick = onToggle),

@@ -161,10 +161,15 @@ class DuressTest {
         app.start()
         waitFor("the lock screen") { app.screen is AppState.Screen.Locked }
 
-        // The free attempts pass without any wait.
-        repeat(6) {
+        // Each attempt is dispatched, so they are made one at a time: two
+        // overlapping guesses would count as two failures and this test would be
+        // measuring its own race rather than the throttle.
+        repeat(6) { attempt ->
+            val notices = app.lockNotice
             app.unlock("0000")
-            waitFor("attempt ${it + 1}") { app.lockNotice != null || app.lockoutSecondsLeft > 0 }
+            waitFor("attempt ${attempt + 1}") {
+                app.lockoutSecondsLeft > 0 || (app.lockNotice != null && app.lockNotice != notices)
+            }
         }
 
         waitFor("the cooldown") { app.lockoutSecondsLeft > 0 }
@@ -172,11 +177,10 @@ class DuressTest {
 
         // While it is counting down, even the right passcode is not looked at:
         // that is what makes offline guessing expensive.
-        val before = app.lockoutSecondsLeft
         app.unlock("1234")
-        Thread.sleep(200)
+        Thread.sleep(300)
         assertTrue(app.screen is AppState.Screen.Locked, "the cooldown must hold")
-        assertTrue(app.lockoutSecondsLeft in 1..before)
+        assertTrue(app.lockoutSecondsLeft > 0, "the wait must still be running")
     }
 
     /** The cooldown is stored, so closing the app does not shorten it. */

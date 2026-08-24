@@ -16,6 +16,9 @@ java {
 
 dependencies {
     implementation(compose.desktop.currentOs)
+    // Swing dispatcher: Compose Desktop runs on the AWT event thread, and without
+    // this Dispatchers.Main has nowhere to post back to.
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
 
@@ -25,11 +28,15 @@ dependencies {
     implementation("org.privamesh:core-messaging")
 
     testImplementation(kotlin("test"))
+    // Compose UI tests run headless on the JVM: no window, no stolen focus.
+    testImplementation(compose.desktop.uiTestJUnit4)
 }
 
 compose.desktop {
     application {
         mainClass = "org.privamesh.desktop.MainKt"
+        // Pass -Pdemo=true through to the app, for screenshots and layout work.
+        if (project.hasProperty("demo")) jvmArgs("-Dprivamesh.demo=true")
 
         nativeDistributions {
             // MSI for managed installs, EXE for the download-and-run path most
@@ -53,4 +60,7 @@ compose.desktop {
     }
 }
 
-tasks.test { useJUnitPlatform() }
+tasks.test {
+    useJUnitPlatform()
+    testLogging { events("passed", "failed") }
+}

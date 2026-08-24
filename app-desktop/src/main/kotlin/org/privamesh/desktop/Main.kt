@@ -1,62 +1,76 @@
 package org.privamesh.desktop
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.privamesh.desktop.data.DesktopStore
 
 /**
  * Desktop entry point.
  *
- * The window is landscape and two-pane by default: the phone layout wastes most
- * of a 16:9 screen. Below [SINGLE_PANE_WIDTH] the split stops making sense and
- * the shell collapses to one pane, which is also what a narrow window on a laptop
- * ends up as.
+ * The window is landscape and two-pane, because a phone layout in a 16:9 window
+ * wastes most of the screen. The minimum size is the floor below which that split
+ * stops working.
  */
 fun main() = application {
-    val state = rememberWindowState(width = 1180.dp, height = 760.dp)
+    val windowState = rememberWindowState(width = 1180.dp, height = 760.dp)
+
+    // One store and one scope for the life of the process. The store owns a SQLite
+    // connection, so it is closed when the window goes away rather than left to a
+    // finalizer.
+    val store = remember { DesktopStore(DesktopStore.defaultRoot()) }
+    val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
+    val state = remember { AppState(store, scope) }
+
+    LaunchedEffect(Unit) { state.start() }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            scope.cancel()
+            store.close()
+        }
+    }
 
     Window(
         onCloseRequest = ::exitApplication,
-        state = state,
+        state = windowState,
         title = "PrivaMesh",
     ) {
-        // Enforce the floor the two-pane layout needs; Compose does not do this
-        // for us and a 400px window renders as unusable slivers.
+        // Compose does not enforce a minimum, and a 400px window renders the two
+        // panes as unusable slivers.
         window.minimumSize = java.awt.Dimension(900, 600)
 
         PrivaMeshTheme {
-            AppShell()
+            when (val screen = state.screen) {
+                AppState.Screen.Loading -> Splash()
+                AppState.Screen.Welcome -> WelcomeScreen(state)
+                is AppState.Screen.ShowPhrase -> PhraseScreen(screen.words, state::phraseAcknowledged)
+                AppState.Screen.Restore -> RestoreScreen(state)
+                AppState.Screen.Main -> MainScreen(state)
+            }
         }
     }
 }
 
-/** Width below which the two panes stop fitting and we show one at a time. */
-val SINGLE_PANE_WIDTH = 900.dp
-
 @Composable
-private fun AppShell() {
-    BoxWithConstraints(Modifier.fillMaxSize().background(Orbit.bg0)) {
-        val wide = maxWidth >= SINGLE_PANE_WIDTH
-        Row(Modifier.fillMaxSize()) {
-            if (wide) {
-                Box(
-                    Modifier.width(320.dp).fillMaxHeight().background(Orbit.bg1),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("contacts", color = Orbit.label3)
-                }
-                Box(Modifier.width(1.dp).fillMaxHeight().background(Orbit.hairline))
-            }
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                Text("PrivaMesh", color = Orbit.label)
-            }
-        }
+private fun Splash() {
+    Box(Modifier.fillMaxSize().background(Orbit.bg0), contentAlignment = Alignment.Center) {
+        Text("PrivaMesh", color = Orbit.label3, fontSize = 15.sp)
     }
 }

@@ -23,6 +23,7 @@ import org.privamesh.desktop.data.DemoSeed
 import org.privamesh.desktop.data.DesktopStore
 import org.privamesh.desktop.data.SecretStores
 import org.privamesh.desktop.data.FeeWallet
+import org.privamesh.desktop.data.AutoLock
 import org.privamesh.desktop.data.DesktopChain
 import org.privamesh.desktop.data.SolanaChain
 import org.privamesh.desktop.data.UpdateCheck
@@ -166,6 +167,16 @@ class AppState(
 
     private var pendingAccount: DesktopAccount? = null
 
+    /** How long the window may sit untouched before it locks itself. */
+    val autoLock = AutoLock()
+
+    var autoLockAfter by mutableStateOf(autoLock.after)
+        private set
+
+    /** Set by the window on every keystroke and mouse event. */
+    @Volatile
+    private var lastInputAt: Long = System.currentTimeMillis()
+
     private var messenger: DesktopMessenger? = null
     private var wallet: FeeWallet? = null
 
@@ -205,7 +216,9 @@ class AppState(
         refreshContacts()
         refreshBalance()
         startPolling()
+        startIdleWatch()
         checkForUpdates()
+        noteUserInput()
         // In demo mode open the seeded conversation, so a screenshot shows the
         // layout with something in it rather than the empty-right-pane state.
         if (demoRequested) contacts.firstOrNull()?.let { select(it.id) }
@@ -261,6 +274,65 @@ class AppState(
             "Word ${validation.position + 1} is not from the BIP-39 list: \"${validation.word}\""
         is Bip39.Validation.BadChecksum ->
             "That phrase is not valid. One of the words is wrong, or two are swapped."
+    }
+
+    // MARK: - Locking
+
+    /**
+     * Lock the window now.
+     *
+     * Everything on screen goes with it. Leaving the conversation list behind a
+     * lock screen would defeat the point: the messages are what someone walking
+     * past would read.
+     */
+    fun lock() {
+        val account = account ?: return
+        if (!passcodes.isPasscodeSet) {
+            notice = "Set a passcode first, or there is nothing to unlock with."
+            return
+        }
+
+        pendingAccount = account
+        this.account = null
+        messenger = null
+        wallet = null
+        contacts = emptyList()
+        messages = emptyList()
+        selectedContactId = null
+        panel = null
+        lockNotice = null
+        screen = Screen.Locked
+        startLockoutTicker()
+    }
+
+    /** True when locking is possible at all, which is what the button reflects. */
+    val canLock: Boolean get() = screen is Screen.Main && isPasscodeSet
+
+    fun noteUserInput() {
+        lastInputAt = System.currentTimeMillis()
+    }
+
+    fun chooseAutoLock(after: AutoLock.After) {
+        autoLock.after = after
+        autoLockAfter = after
+        noteUserInput()
+    }
+
+    /**
+     * Lock the window after a spell of no keyboard or mouse input.
+     *
+     * A desktop gets walked away from in a way a phone does not, so this is the
+     * case that actually protects someone: the machine is unlocked, the app is
+     * open, and its owner is in another room.
+     */
+    private fun startIdleWatch() {
+        scope.launch {
+            while (isActive) {
+                delay(IDLE_CHECK_MILLIS)
+                if (screen !is Screen.Main || !passcodes.isPasscodeSet) continue
+                if (autoLock.shouldLock(System.currentTimeMillis() - lastInputAt)) lock()
+            }
+        }
     }
 
     // MARK: - Lock screen
@@ -665,6 +737,10 @@ class AppState(
 
     private companion object {
         const val POLL_INTERVAL_MILLIS = 8_000L
+
+        /** Often enough that "1 minute" means about a minute, idle enough to cost
+         *  nothing. */
+        const val IDLE_CHECK_MILLIS = 5_000L
 
         /**
          * Four digits, which is 10 000 combinations.

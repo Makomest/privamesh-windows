@@ -139,6 +139,12 @@ private fun AccountHeader(state: AppState) {
             IconAction("+", "Add a contact") { state.open(AppState.Panel.ADD_CONTACT) }
             Spacer(Modifier.width(8.dp))
             IconAction("i", "About PrivaMesh") { state.open(AppState.Panel.ABOUT) }
+            // Only shown when there is a passcode to unlock with. A lock button
+            // that locks the window with no way back in would be a trap.
+            if (state.canLock) {
+                Spacer(Modifier.width(8.dp))
+                IconAction("\u23FB", "Lock PrivaMesh") { state.lock() }
+            }
         }
         Spacer(Modifier.height(10.dp))
         // The balance is also the way in to the wallet: someone who reads "out of

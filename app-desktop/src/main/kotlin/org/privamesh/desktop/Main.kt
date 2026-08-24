@@ -50,6 +50,22 @@ private fun ui() = application {
 
     LaunchedEffect(Unit) { state.start() }
 
+    // Idle is measured from real keyboard and mouse activity, watched at the AWT
+    // level rather than through Compose: a modifier only sees events that reach
+    // the composable under the pointer, and typing into a text field would not
+    // count as use.
+    DisposableEffect(Unit) {
+        val listener = java.awt.event.AWTEventListener { state.noteUserInput() }
+        java.awt.Toolkit.getDefaultToolkit().addAWTEventListener(
+            listener,
+            java.awt.AWTEvent.KEY_EVENT_MASK or
+                java.awt.AWTEvent.MOUSE_EVENT_MASK or
+                java.awt.AWTEvent.MOUSE_MOTION_EVENT_MASK or
+                java.awt.AWTEvent.MOUSE_WHEEL_EVENT_MASK,
+        )
+        onDispose { java.awt.Toolkit.getDefaultToolkit().removeAWTEventListener(listener) }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             scope.cancel()

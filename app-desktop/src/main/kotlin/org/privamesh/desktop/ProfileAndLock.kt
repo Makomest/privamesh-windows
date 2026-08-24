@@ -224,7 +224,75 @@ fun PasscodePanel(state: AppState, onClose: () -> Unit) {
             Spacer(Modifier.height(24.dp))
             PanelDivider()
             Spacer(Modifier.height(20.dp))
+            AutoLockSection(state)
+
+            Spacer(Modifier.height(24.dp))
+            PanelDivider()
+            Spacer(Modifier.height(20.dp))
             DuressSection(state)
+        }
+    }
+}
+
+/**
+ * Locking the window after a spell of no input.
+ *
+ * This is the setting that does the work on a desktop. A phone gets pocketed;
+ * a PC gets left unlocked in a room with other people in it, which is the
+ * situation the passcode is actually for.
+ */
+@Composable
+private fun AutoLockSection(state: AppState) {
+    Text("Lock automatically", color = Orbit.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(6.dp))
+    Text(
+        "After this long with no typing or mouse movement, PrivaMesh locks itself " +
+            "and clears the conversation off the screen.",
+        color = Orbit.label2,
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
+    )
+
+    Spacer(Modifier.height(12.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        org.privamesh.desktop.data.AutoLock.After.entries.forEach { option ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { state.chooseAutoLock(option) },
+            ) {
+                RadioDot(selected = state.autoLockAfter == option)
+                Spacer(Modifier.width(10.dp))
+                Text(option.label, color = Orbit.label, fontSize = 13.sp)
+            }
+        }
+    }
+
+    if (state.autoLockAfter == org.privamesh.desktop.data.AutoLock.After.NEVER) {
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "With this off, the app stays open until you lock it yourself.",
+            color = Orbit.label3,
+            fontSize = 11.sp,
+        )
+    }
+}
+
+/** A round mark for a one-of-several choice; the square one means on or off. */
+@Composable
+private fun RadioDot(selected: Boolean) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(18.dp)
+            .background(Orbit.bg0.copy(alpha = 0.6f), androidx.compose.foundation.shape.CircleShape)
+            .border(0.75.dp, if (selected) Orbit.label else Orbit.label3, androidx.compose.foundation.shape.CircleShape),
+    ) {
+        if (selected) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .background(Orbit.label, androidx.compose.foundation.shape.CircleShape),
+            )
         }
     }
 }

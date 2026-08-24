@@ -147,6 +147,8 @@ class AppState(
 
     val isPasscodeSet: Boolean get() = passcodes.isPasscodeSet
 
+    val isDuressSet: Boolean get() = passcodes.isDuressSet
+
     /** Set while the lock screen is refusing attempts. */
     var lockNotice by mutableStateOf<String?>(null)
         private set
@@ -270,6 +272,11 @@ class AppState(
                     pendingAccount?.let { adopt(it) }
                     pendingAccount = null
                 }
+                // The duress code. No warning, no confirmation, no message
+                // afterwards: the point is that the screen that follows is
+                // indistinguishable from a machine where PrivaMesh was just
+                // installed.
+                PasscodeVault.Verification.Duress -> withContext(Dispatchers.IO) { destroyAccount() }
                 is PasscodeVault.Verification.Incorrect ->
                     lockNotice = if (result.lockoutRemainingMillis > 0) {
                         "Wrong passcode. Try again in ${seconds(result.lockoutRemainingMillis)}."
@@ -288,6 +295,37 @@ class AppState(
     private fun seconds(millis: Long): String {
         val total = (millis / 1000).coerceAtLeast(1)
         return if (total < 60) "$total seconds" else "${total / 60} minutes"
+    }
+
+    /**
+     * Erase the account from this machine.
+     *
+     * Everything local goes: the database, the keys, the passcode and the duress
+     * code, the profile, the counters. What it cannot do is reach the chain -
+     * the ciphertext of past messages stays there for good. Without the keys it
+     * stays unreadable, but the fact that an address sent messages is public and
+     * permanent, and no button here changes that.
+     */
+    private fun destroyAccount() {
+        messenger = null
+        wallet = null
+        account?.let { runCatching { DesktopProfile(it.address).clear() } }
+        account = null
+        pendingAccount = null
+        contacts = emptyList()
+        messages = emptyList()
+        selectedContactId = null
+        myNickname = ""
+        myBio = ""
+        balance = FeeWallet.Balance.Unknown
+        panel = null
+        notice = null
+        lockNotice = null
+
+        runCatching { store.wipe() }
+
+        // Straight to the first-run screen, as if nothing had ever been here.
+        screen = Screen.Welcome
     }
 
     /**
@@ -321,6 +359,37 @@ class AppState(
         passcodes.wipe()
         notice = null
         return true
+    }
+
+    /**
+     * Set the code that wipes this account.
+     *
+     * Requires the real passcode, and refuses one that matches it: a code that
+     * both unlocks and wipes would resolve as "unlock", leaving someone believing
+     * they have a way out that does nothing.
+     */
+    fun setDuressPasscode(duress: String, currentPasscode: String): Boolean {
+        if (!passcodes.isPasscodeSet) {
+            notice = "Set a passcode first."
+            return false
+        }
+        if (duress.length < MIN_PASSCODE) {
+            notice = "A duress code is at least $MIN_PASSCODE digits."
+            return false
+        }
+        val stored = passcodes.setDuressPasscode(duress, currentPasscode)
+        notice = when {
+            stored -> null
+            duress == currentPasscode -> "The duress code has to be different from your passcode."
+            else -> "That is not your current passcode."
+        }
+        return stored
+    }
+
+    fun removeDuressPasscode(currentPasscode: String): Boolean {
+        val removed = passcodes.removeDuressPasscode(currentPasscode)
+        notice = if (removed) null else "That is not your current passcode."
+        return removed
     }
 
     // MARK: - Profile
@@ -568,8 +637,15 @@ class AppState(
     private companion object {
         const val POLL_INTERVAL_MILLIS = 8_000L
 
-        /** Same floor as the phones. Four digits is 10 000 guesses. */
-        const val MIN_PASSCODE = 6
+        /**
+         * Four digits, which is 10 000 combinations.
+         *
+         * That is only defensible because guessing is throttled: six free tries,
+         * then a cooldown that doubles up to an hour. It is a lock against a
+         * person at the keyboard, not against someone with a copy of the disk -
+         * and the screen says so.
+         */
+        const val MIN_PASSCODE = 4
 
         val demoRequested: Boolean
             get() = System.getProperty("privamesh.demo") == "true"

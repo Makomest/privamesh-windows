@@ -174,6 +174,15 @@ fun PasscodePanel(state: AppState, onClose: () -> Unit) {
             fontSize = 12.sp,
             lineHeight = 18.sp,
         )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Four digits is 10 000 combinations. That holds up only because guessing " +
+                "is slowed down: six tries, then a wait that doubles each time. " +
+                "Longer is better.",
+            color = Orbit.label3,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+        )
 
         Spacer(Modifier.height(18.dp))
         if (alreadySet) {
@@ -210,6 +219,93 @@ fun PasscodePanel(state: AppState, onClose: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             GhostButton("Remove passcode") {
                 done = if (state.removePasscode(current)) "Removed." else null
+            }
+
+            Spacer(Modifier.height(24.dp))
+            PanelDivider()
+            Spacer(Modifier.height(20.dp))
+            DuressSection(state)
+        }
+    }
+}
+
+/**
+ * The second code: the one that destroys the account instead of opening it.
+ *
+ * For the situation where someone is made to unlock the app - a border, a search,
+ * a person standing over them. Entering it wipes everything on this machine and
+ * leaves the first-run screen behind, with nothing that says a wipe happened.
+ *
+ * The screen is blunt about the two things it cannot do, because a safety feature
+ * that is believed to do more than it does is worse than none.
+ */
+@Composable
+private fun DuressSection(state: AppState) {
+    var duress by remember { mutableStateOf("") }
+    var passcode by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf<String?>(null) }
+
+    Text("Duress code", color = Orbit.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(8.dp))
+    Text(
+        "A second code that wipes this account instead of unlocking it. Everything " +
+            "on this machine goes - messages, contacts, keys, both codes - and what " +
+            "is left looks like PrivaMesh was just installed.",
+        color = Orbit.label2,
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
+    )
+
+    Spacer(Modifier.height(12.dp))
+    Text(
+        "What it cannot do:\n" +
+            "  It cannot erase the chain. Messages you already sent stay there for " +
+            "good. Without your keys nobody can read them, but the fact that your " +
+            "address sent messages is public and permanent.\n" +
+            "  It cannot undo a copy. If someone imaged this disk earlier, wiping " +
+            "now does not reach that copy.\n" +
+            "  It cannot be undone. Your recovery phrase brings the account back, " +
+            "but the conversations on this machine are gone.",
+        color = Orbit.label3,
+        fontSize = 11.sp,
+        lineHeight = 17.sp,
+    )
+
+    Spacer(Modifier.height(16.dp))
+    if (state.isDuressSet) {
+        Text("A duress code is set.", color = Orbit.label, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+    }
+
+    FieldLabel(if (state.isDuressSet) "New duress code" else "Duress code")
+    DigitsBox(duress) { duress = it }
+    Spacer(Modifier.height(12.dp))
+    FieldLabel("Your passcode, to confirm")
+    DigitsBox(passcode) { passcode = it }
+
+    (result ?: state.notice)?.let {
+        Spacer(Modifier.height(10.dp))
+        Text(it, color = Orbit.label, fontSize = 12.sp)
+    }
+
+    Spacer(Modifier.height(14.dp))
+    PrimaryButton(if (state.isDuressSet) "Replace duress code" else "Set duress code") {
+        result = if (state.setDuressPasscode(duress, passcode)) {
+            duress = ""; passcode = ""
+            "Saved. Entering it at the lock screen erases this account."
+        } else {
+            null
+        }
+    }
+
+    if (state.isDuressSet) {
+        Spacer(Modifier.height(10.dp))
+        GhostButton("Remove duress code") {
+            result = if (state.removeDuressPasscode(passcode)) {
+                passcode = ""
+                "Removed."
+            } else {
+                null
             }
         }
     }

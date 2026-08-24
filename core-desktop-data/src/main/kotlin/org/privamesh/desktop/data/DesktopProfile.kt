@@ -42,6 +42,19 @@ class DesktopProfile(
     /** The name to show for this account when none was chosen. */
     fun displayName(): String = nickname.ifBlank { address.take(8) }
 
+    /**
+     * Forget this account's name and bio.
+     *
+     * Preferences live outside the app directory, so wiping the account folder
+     * would otherwise leave the name behind for anyone who looks - which is
+     * exactly what someone using the duress code is trying to avoid.
+     */
+    fun clear() {
+        prefs.remove(key(NICKNAME))
+        prefs.remove(key(BIO))
+        prefs.flush()
+    }
+
     private fun key(field: String) = "$address.$field"
 
     private companion object {

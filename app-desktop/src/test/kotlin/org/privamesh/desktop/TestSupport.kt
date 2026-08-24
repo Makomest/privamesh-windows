@@ -26,9 +26,16 @@ fun testScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.D
 fun readyState(
     chain: InMemoryChain = InMemoryChain(),
     updates: UpdateCheck = noUpdateCheck(),
+    /** Restore from a known phrase when a test needs a reproducible identity. */
+    phrase: String? = null,
 ): AppState {
     val store = inMemoryStore()
-    val account = requireNotNull(DesktopAccount.create(store.secrets))
+    val account = if (phrase == null) {
+        requireNotNull(DesktopAccount.create(store.secrets))
+    } else {
+        val restored = DesktopAccount.restore(phrase.split(" "), store.secrets)
+        (restored as DesktopAccount.Restore.Restored).account
+    }
     chain.fund(account.address, 1_000_000)
 
     val state = AppState(store, testScope(), chain, updates)

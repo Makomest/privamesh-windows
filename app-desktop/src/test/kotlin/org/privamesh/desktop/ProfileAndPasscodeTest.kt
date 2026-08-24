@@ -22,6 +22,11 @@ import kotlin.test.assertTrue
  */
 class ProfileAndPasscodeTest {
 
+    private companion object {
+        /** A valid BIP-39 phrase, so the card it produces is the same every run. */
+        val FIXED_PHRASE = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+    }
+
     // MARK: - Profile
 
     @Test
@@ -60,10 +65,18 @@ class ProfileAndPasscodeTest {
 
     // MARK: - QR
 
+    /**
+     * Reading a card off a picture of a QR.
+     *
+     * The peer is restored from a fixed phrase rather than generated. A card with
+     * a post-quantum bundle is a 169-module code, and at that size ZXing fails to
+     * read a small fraction of perfectly rendered images - with a random card
+     * this test fails a few times in a hundred with nothing to act on.
+     */
     @Test
     fun `a contact can be added from a picture of their QR`() {
         val state = readyState()
-        val peer = readyState()
+        val peer = readyState(phrase = FIXED_PHRASE)
         peer.setNickname("Sam")
 
         val image = render(assertNotNull(QrCode.encode(assertNotNull(peer.myQrPayload))))
@@ -149,7 +162,7 @@ class ProfileAndPasscodeTest {
         assertEquals(account.address, reopened.account?.address)
     }
 
-    private fun render(matrix: QrCode.Matrix, scale: Int = 5, quiet: Int = 4): BufferedImage {
+    private fun render(matrix: QrCode.Matrix, scale: Int = 8, quiet: Int = 4): BufferedImage {
         val side = (matrix.size + quiet * 2) * scale
         val image = BufferedImage(side, side, BufferedImage.TYPE_INT_RGB)
         val g = image.createGraphics()

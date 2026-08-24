@@ -77,6 +77,11 @@ class ScreenshotTest {
         state.open(AppState.Panel.PASSCODE)
         render("passcode") { MainScreen(state) }
 
+        // With a passcode already set, the panel also offers the duress code.
+        val locked2 = readyState().also { it.setPasscode("1234") }
+        locked2.open(AppState.Panel.PASSCODE)
+        render("passcode-duress", height = 900) { MainScreen(locked2) }
+
         val locked = readyState().also { it.setPasscode("135790") }
         render("lock") { LockScreen(locked) }
     }

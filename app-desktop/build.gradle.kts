@@ -91,3 +91,143 @@ tasks.test {
     useJUnitPlatform()
     testLogging { events("passed", "failed") }
 }
+
+/**
+ * A portable Windows build, produced from a machine that is not Windows.
+ *
+ * jpackage cannot cross-compile, so the MSI and EXE have to be built on Windows
+ * (see packaging/README.md). jlink can: pointing it at a Windows JDK's jmods
+ * produces a Windows runtime image anywhere. That is enough for a folder someone
+ * can unzip and run, which is what this task makes.
+ *
+ *   ./gradlew portableWindowsZip -PwinJdk=/path/to/windows-jdk-21
+ *
+ * The result is not signed and is not an installer. It exists to get a real
+ * Windows machine running the app - above all to prove DPAPI works there, which
+ * cannot be tested anywhere else.
+ */
+val windowsRuntimeClasspath: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    // Spelled out because this configuration is not one Gradle already knows the
+    // shape of, and Skiko publishes both an awt and an android variant.
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category::class.java, Category.LIBRARY))
+        attribute(
+            LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE,
+            objects.named(LibraryElements::class.java, LibraryElements.JAR),
+        )
+        attribute(
+            org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType.attribute,
+            org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType.jvm,
+        )
+    }
+}
+
+dependencies {
+    // The same dependencies, but with the Windows Skiko binary rather than this
+    // machine's. Compose draws through Skiko, and it is a native library.
+    windowsRuntimeClasspath(compose.desktop.windows_x64)
+    windowsRuntimeClasspath("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+    windowsRuntimeClasspath(compose.material3)
+    windowsRuntimeClasspath(compose.materialIconsExtended)
+    windowsRuntimeClasspath(project(":core-desktop-data"))
+    windowsRuntimeClasspath("org.privamesh:core-crypto")
+    windowsRuntimeClasspath("org.privamesh:core-chain")
+    windowsRuntimeClasspath("org.privamesh:core-messaging")
+}
+
+val portableWindows by tasks.registering(Sync::class) {
+    group = "distribution"
+    description = "Lay out a runnable Windows folder (needs -PwinJdk=<windows jdk>)"
+
+    dependsOn(tasks.jar)
+    val stage = layout.buildDirectory.dir("portable-windows/PrivaMesh")
+    into(stage)
+
+    from(tasks.jar) { into("app") }
+    from(windowsRuntimeClasspath) { into("app") }
+    from(rootProject.file("packaging/PrivaMesh.ico"))
+    from(rootProject.file("LICENSE"))
+
+    doLast {
+        val jdk = (project.findProperty("winJdk") as String?)
+            ?: error("-PwinJdk=<path to an unpacked Windows JDK 21> is required")
+        val jmods = File(jdk, "jmods")
+        require(jmods.isDirectory) { "no jmods in $jdk: that is not a full JDK" }
+
+        val runtime = stage.get().file("runtime").asFile
+        runtime.deleteRecursively()
+
+        // The module list is the one the installers use. Kept in step by hand is
+        // not good enough: a module missing here fails at the moment the code
+        // first runs, which is after onboarding.
+        exec {
+            commandLine(
+                "${System.getProperty("java.home")}/bin/jlink",
+                "--module-path", jmods.absolutePath,
+                "--add-modules", windowsModules.joinToString(","),
+                "--output", runtime.absolutePath,
+                "--strip-debug", "--no-header-files", "--no-man-pages", "--compress=zip-6",
+            )
+        }
+
+        val classpath = "%~dp0app\\*"
+        File(stage.get().asFile, "PrivaMesh.bat").writeText(
+            """
+            @echo off
+            rem Portable launcher. javaw, not java, so no console window opens.
+            start "" "%~dp0runtime\bin\javaw.exe" -Dprivamesh.version=$appVersion -cp "$classpath" org.privamesh.desktop.MainKt %*
+            """.trimIndent() + "\r\n",
+        )
+        File(stage.get().asFile, "self-check.bat").writeText(
+            """
+            @echo off
+            rem Proves SQLite, TLS and DPAPI work on this machine before an account
+            rem is created on it. Nothing here touches a real account.
+            "%~dp0runtime\bin\java.exe" -Dprivamesh.version=$appVersion -cp "$classpath" org.privamesh.desktop.MainKt --self-check
+            pause
+            """.trimIndent() + "\r\n",
+        )
+        File(stage.get().asFile, "READ-ME-FIRST.txt").writeText(
+            """
+            PrivaMesh for Windows - portable build $appVersion
+
+            This is a folder you unzip and run. It is NOT the installer, and it is
+            not signed, so Windows may warn about it.
+
+            1. Run self-check.bat first. Every line should say ok.
+            2. Run PrivaMesh.bat to start the app.
+
+            Your account lives in %APPDATA%\PrivaMesh and is sealed with DPAPI, so
+            it is tied to this Windows account on this machine. Deleting that
+            folder deletes the account: the recovery phrase is the only copy.
+
+            This desktop is a separate identity from the phone app, with its own
+            recovery phrase, and it pays its own Solana fees.
+            """.trimIndent().replace("\n", "\r\n") + "\r\n",
+        )
+    }
+}
+
+/** Kept in one place so the portable build and the installers cannot drift. */
+val windowsModules = listOf(
+    "java.base",
+    "java.desktop",
+    "java.logging",
+    "java.naming",
+    "java.net.http",
+    "java.sql",
+    "jdk.crypto.ec",
+    "jdk.unsupported",
+)
+
+val portableWindowsZip by tasks.registering(Zip::class) {
+    group = "distribution"
+    description = "Zip the portable Windows folder"
+    dependsOn(portableWindows)
+    from(layout.buildDirectory.dir("portable-windows"))
+    archiveFileName.set("PrivaMesh-$appVersion-windows-portable.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+}

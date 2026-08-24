@@ -1,0 +1,74 @@
+# Builds the real installers, which can only be produced on Windows: jpackage
+# does not cross-compile. Runs the whole test suite first, because a release that
+# fails its own tests is not a release.
+#
+# Signing is deliberately not here. An Authenticode certificate in CI is a
+# certificate that anything with repository access can sign with, and a signed
+# messenger installer is exactly what an attacker would want to produce. Sign on
+# a machine that holds the token: packaging/build-release.ps1 does it.
+
+name: Windows installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Numeric version, e.g. 1.1.0"
+        required: true
+        default: "1.0.0"
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: privamesh-windows
+
+      # The desktop client builds against the shared Kotlin core through a
+      # composite build, so the sibling repository has to be here too.
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/privamesh-android
+          path: privamesh-android
+          token: ${{ secrets.ANDROID_REPO_TOKEN }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Test
+        working-directory: privamesh-windows
+        run: ./gradlew.bat test --console=plain
+
+      - name: Build the installers
+        working-directory: privamesh-windows
+        run: ./gradlew.bat packageMsi packageExe "-PappVersion=${{ inputs.version }}" --console=plain
+
+      # The stripped runtime drops anything jlink was not told to keep, and each
+      # of those failures lands after onboarding, on top of a real account.
+      - name: Self-check the packaged app
+        working-directory: privamesh-windows
+        run: |
+          $exe = "app-desktop\build\compose\binaries\main\app\PrivaMesh\PrivaMesh.exe"
+          & $exe --self-check
+          if ($LASTEXITCODE -ne 0) { throw "self-check failed" }
+
+      - name: Checksums
+        working-directory: privamesh-windows
+        run: |
+          $files = Get-ChildItem app-desktop\build\compose\binaries\main -Recurse -Include *.msi,*.exe
+          $files | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content SHA256SUMS.txt -Encoding ascii
+          Get-Content SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrivaMesh-${{ inputs.version }}-windows-unsigned
+          path: |
+            privamesh-windows/app-desktop/build/compose/binaries/main/msi/*.msi
+            privamesh-windows/app-desktop/build/compose/binaries/main/exe/*.exe
+            privamesh-windows/SHA256SUMS.txt

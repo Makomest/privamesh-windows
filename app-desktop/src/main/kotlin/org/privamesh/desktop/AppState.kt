@@ -73,6 +73,22 @@ class AppState(
     var messages by mutableStateOf<List<Message>>(emptyList())
         private set
 
+    /**
+     * The last line and the unread count for each conversation.
+     *
+     * Kept beside the contacts rather than inside them: a contact row without a
+     * preview is a list of addresses, which is not a messenger.
+     */
+    var summaries by mutableStateOf<Map<String, ConversationSummary>>(emptyMap())
+        private set
+
+    data class ConversationSummary(
+        val preview: String,
+        val outgoing: Boolean,
+        val at: Long?,
+        val unread: Long,
+    )
+
     var balance by mutableStateOf<FeeWallet.Balance>(FeeWallet.Balance.Unknown)
         private set
 
@@ -80,13 +96,48 @@ class AppState(
     var notice by mutableStateOf<String?>(null)
 
     /** Which overlay is open, if any. */
-    enum class Panel { ADD_CONTACT, SAFETY_NUMBER, WALLET, ABOUT, PROFILE, PASSCODE, BIG_QR }
+    enum class Panel { ADD_CONTACT, SAFETY_NUMBER, SETTINGS, BIG_QR }
 
     var panel by mutableStateOf<Panel?>(null)
         private set
 
     fun open(panel: Panel) { this.panel = panel; notice = null }
     fun closePanel() { panel = null }
+
+    /**
+     * Which page of settings is showing, as a small stack.
+     *
+     * Settings is one panel with pages rather than four unrelated overlays: the
+     * passcode used to live inside the profile and the duress code inside the
+     * passcode screen, which put the most consequential setting in the app three
+     * unmarked steps deep.
+     */
+    var settingsPage by mutableStateOf(SettingsPage.ROOT)
+        private set
+
+    fun openSettings(page: SettingsPage = SettingsPage.ROOT) {
+        settingsPage = page
+        notice = null
+        panel = Panel.SETTINGS
+    }
+
+    fun settingsBack() {
+        notice = null
+        settingsPage = when (settingsPage) {
+            SettingsPage.PASSCODE, SettingsPage.DURESS -> SettingsPage.SECURITY
+            else -> SettingsPage.ROOT
+        }
+    }
+
+    /** Said when someone presses Add with an empty box, instead of doing nothing. */
+    fun noteMissingInvite() {
+        notice = "Paste the invite link they sent you first."
+    }
+
+    /** The same, for the restore screen. */
+    fun noteMissingPhrase() {
+        notice = "Type or paste your 12 words first."
+    }
 
     /** The contact whose conversation is open. */
     val selectedContact: Contact?
@@ -691,8 +742,18 @@ class AppState(
 
     private suspend fun refreshContacts() {
         val address = account?.address ?: return
-        contacts = withContext(Dispatchers.IO) {
-            store.db.schemaQueries.contactsForOwner(address).executeAsList()
+        val (rows, summaryRows) = withContext(Dispatchers.IO) {
+            store.db.schemaQueries.contactsForOwner(address).executeAsList() to
+                store.db.schemaQueries.conversationSummaries(address).executeAsList()
+        }
+        contacts = rows
+        summaries = summaryRows.associate { row ->
+            row.contactId to ConversationSummary(
+                preview = row.lastBody.orEmpty(),
+                outgoing = (row.lastOutgoing ?: 0L) != 0L,
+                at = row.lastAt,
+                unread = row.unread,
+            )
         }
     }
 

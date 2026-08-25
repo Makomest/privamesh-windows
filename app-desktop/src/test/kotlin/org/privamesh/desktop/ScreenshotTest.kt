@@ -23,7 +23,16 @@ class ScreenshotTest {
         ImageComposeScene(width = width, height = height, density = Density(1f)) {
             PrivaMeshTheme { content() }
         }.use { scene ->
-            val image = scene.render()
+            // Advance a few frames before capturing. Panels fade and scale in, so
+            // a single frame catches them at zero and the shot comes back empty -
+            // which is exactly how the first version of this test "passed" while
+            // rendering nothing.
+            var frame = 0L
+            repeat(12) {
+                scene.render(frame)
+                frame += 40_000_000L   // 40 ms per frame
+            }
+            val image = scene.render(frame)
             val data = requireNotNull(image.encodeToData(EncodedImageFormat.PNG)) { "nothing rendered for $name" }
             val file = File(out, "$name.png")
             file.writeBytes(data.bytes)
@@ -49,6 +58,12 @@ class ScreenshotTest {
         )
         waitFor("the seeded contact") { state.contacts.isNotEmpty() }
 
+        // A conversation with something in it, so the list and the thread are
+        // rendered the way anyone actually sees them.
+        state.select(state.contacts.first().id)
+        state.send("hey, does this thing work")
+        waitFor("the sent message") { state.messages.isNotEmpty() }
+
         // Built outside the composition: everything here does disk work, and a
         // composable that blocks stalls the frame it is being rendered for.
         val fresh = readyState()
@@ -64,23 +79,29 @@ class ScreenshotTest {
         state.open(AppState.Panel.SAFETY_NUMBER)
         render("safety-number") { MainScreen(state) }
 
-        state.open(AppState.Panel.WALLET)
-        render("wallet") { MainScreen(state) }
-
-        state.open(AppState.Panel.ABOUT)
-        render("about") { MainScreen(state) }
-
         state.setNickname("Roni")
-        state.open(AppState.Panel.PROFILE)
-        render("profile") { MainScreen(state) }
+        state.openSettings()
+        render("settings") { MainScreen(state) }
 
-        state.open(AppState.Panel.PASSCODE)
-        render("passcode") { MainScreen(state) }
+        state.openSettings(SettingsPage.PROFILE)
+        render("settings-profile") { MainScreen(state) }
 
-        // With a passcode already set, the panel also offers the duress code.
-        val locked2 = readyState().also { it.setPasscode("1234") }
-        locked2.open(AppState.Panel.PASSCODE)
-        render("passcode-duress", height = 900) { MainScreen(locked2) }
+        state.openSettings(SettingsPage.CARD)
+        render("settings-card", height = 900) { MainScreen(state) }
+
+        state.openSettings(SettingsPage.WALLET)
+        render("settings-wallet", height = 900) { MainScreen(state) }
+
+        state.openSettings(SettingsPage.ABOUT)
+        render("settings-about") { MainScreen(state) }
+
+        // With a passcode set, security offers the duress code as well.
+        val secured = readyState().also { it.setPasscode("1234") }
+        secured.openSettings(SettingsPage.SECURITY)
+        render("settings-security", height = 900) { MainScreen(secured) }
+
+        secured.openSettings(SettingsPage.DURESS)
+        render("settings-duress", height = 900) { MainScreen(secured) }
 
         val locked = readyState().also { it.setPasscode("135790") }
         render("lock") { LockScreen(locked) }

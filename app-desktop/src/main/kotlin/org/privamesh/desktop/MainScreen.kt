@@ -1,5 +1,6 @@
 package org.privamesh.desktop
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,11 +17,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,15 +77,13 @@ fun MainScreen(state: AppState) {
             }
         }
 
-        when (state.panel) {
-            AppState.Panel.ADD_CONTACT -> AddContactPanel(state, state::closePanel)
-            AppState.Panel.SAFETY_NUMBER -> SafetyNumberPanel(state, state::closePanel)
-            AppState.Panel.WALLET -> WalletPanel(state, state::closePanel)
-            AppState.Panel.ABOUT -> AboutPanel(state, state::closePanel)
-            AppState.Panel.PROFILE -> ProfilePanel(state, state::closePanel)
-            AppState.Panel.PASSCODE -> PasscodePanel(state, state::closePanel)
-            AppState.Panel.BIG_QR -> BigQrPanel(state, state::closePanel)
-            null -> Unit
+        state.panel?.let { panel ->
+            when (panel) {
+                AppState.Panel.ADD_CONTACT -> AddContactPanel(state, state::closePanel)
+                AppState.Panel.SAFETY_NUMBER -> SafetyNumberPanel(state, state::closePanel)
+                AppState.Panel.SETTINGS -> SettingsPanel(state, state::closePanel)
+                AppState.Panel.BIG_QR -> BigQrPanel(state, state::closePanel)
+            }
         }
     }
 }
@@ -96,19 +99,19 @@ private fun ContactsPane(state: AppState, modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Orbit.hairline))
 
         if (state.contacts.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    "No conversations yet.\nAdd someone with an invite link.",
-                    color = Orbit.label3,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                )
-            }
+            EmptyState(
+                icon = Icon.PERSON,
+                title = "No conversations yet",
+                detail = "Add someone with their invite link or QR.",
+                action = "Add a contact",
+                onAction = { state.open(AppState.Panel.ADD_CONTACT) },
+            )
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(state.contacts, key = { it.id }) { contact ->
                     ContactRow(
                         contact = contact,
+                        summary = state.summaries[contact.id],
                         selected = contact.id == state.selectedContactId,
                         onClick = { state.select(contact.id) },
                     )
@@ -120,38 +123,88 @@ private fun ContactsPane(state: AppState, modifier: Modifier = Modifier) {
 
 @Composable
 private fun AccountHeader(state: AppState) {
-    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(
-                Modifier.weight(1f).clickable { state.open(AppState.Panel.PROFILE) },
-            ) {
-                Text("PrivaMesh", color = Orbit.label3, fontSize = 11.sp)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    state.myNickname.ifBlank {
-                        state.account?.address?.let { it.take(6) + "…" + it.takeLast(6) } ?: ""
-                    },
-                    color = Orbit.label,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            IconAction("+", "Add a contact") { state.open(AppState.Panel.ADD_CONTACT) }
-            Spacer(Modifier.width(8.dp))
-            IconAction("i", "About PrivaMesh") { state.open(AppState.Panel.ABOUT) }
+            // The whole identity block is the way into settings, which is where
+            // people look for it - not behind a gear in a corner.
+            HeaderIdentity(state)
+
+            IconButton(Icon.PLUS, "Add a contact") { state.open(AppState.Panel.ADD_CONTACT) }
             // Only shown when there is a passcode to unlock with. A lock button
             // that locks the window with no way back in would be a trap.
             if (state.canLock) {
                 Spacer(Modifier.width(8.dp))
-                IconAction("\u23FB", "Lock PrivaMesh") { state.lock() }
+                IconButton(Icon.LOCK, "Lock PrivaMesh") { state.lock() }
             }
         }
-        Spacer(Modifier.height(10.dp))
+
+        Spacer(Modifier.height(8.dp))
         // The balance is also the way in to the wallet: someone who reads "out of
         // funds" is already looking for where to top up.
-        Box(Modifier.clickable { state.open(AppState.Panel.WALLET) }) {
-            BalanceLine(state.balance)
+        BalanceRow(state)
+    }
+}
+
+@Composable
+private fun RowScope.HeaderIdentity(state: AppState) {
+    val feedback = rememberFeedback(pressScale = 0.99f)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .weight(1f)
+            .background(
+                Color.White.copy(alpha = 0.04f * feedback.lift),
+                RoundedCornerShape(12.dp),
+            )
+            .clickable(
+                interactionSource = feedback.interactionSource,
+                indication = null,
+            ) { state.openSettings() }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        Avatar(state.myNickname.ifBlank { state.account?.address.orEmpty() }, size = 32.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                state.myNickname.ifBlank {
+                    state.account?.address?.let { it.take(6) + "…" + it.takeLast(4) } ?: ""
+                },
+                color = Orbit.label,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text("Settings", color = Orbit.label3, fontSize = 11.sp)
         }
+        Icon(
+            Icon.CHEVRON_RIGHT,
+            size = 13.dp,
+            tint = Orbit.label3.copy(alpha = 0.5f + 0.5f * feedback.lift),
+        )
+    }
+}
+
+@Composable
+private fun BalanceRow(state: AppState) {
+    val feedback = rememberFeedback(pressScale = 0.99f)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Color.White.copy(alpha = 0.04f * feedback.lift),
+                RoundedCornerShape(10.dp),
+            )
+            .clickable(
+                interactionSource = feedback.interactionSource,
+                indication = null,
+            ) { state.openSettings(SettingsPage.WALLET) }
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+    ) {
+        Icon(Icon.WALLET, size = 14.dp, tint = Orbit.label3)
+        Spacer(Modifier.width(9.dp))
+        BalanceLine(state.balance)
     }
 }
 
@@ -168,35 +221,9 @@ private fun UpdateBar(version: String, onDownload: () -> Unit, onDismiss: () -> 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Version $version is available", color = Orbit.label, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        Text(
-            "Download",
-            color = Orbit.label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clickable(onClick = onDownload).padding(8.dp),
-        )
-        Text(
-            "Later",
-            color = Orbit.label3,
-            fontSize = 12.sp,
-            modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp),
-        )
-    }
-}
-
-/** A small square affordance, used where a full button would crowd the row. */
-@Composable
-private fun IconAction(glyph: String, label: String, onClick: () -> Unit) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(30.dp)
-            .background(Orbit.panel, CircleShape)
-            .border(0.75.dp, Orbit.hairline, CircleShape)
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = label },
-    ) {
-        Text(glyph, color = Orbit.label, fontSize = 15.sp)
+        TextAction("Download", emphasis = true, onClick = onDownload)
+        Spacer(Modifier.width(4.dp))
+        TextAction("Later", onClick = onDismiss)
     }
 }
 
@@ -221,13 +248,33 @@ private fun BalanceLine(balance: FeeWallet.Balance) {
 }
 
 @Composable
-private fun ContactRow(contact: Contact, selected: Boolean, onClick: () -> Unit) {
+private fun ContactRow(
+    contact: Contact,
+    summary: AppState.ConversationSummary?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val feedback = rememberFeedback(pressScale = 0.995f)
+    val fill by animateColorAsState(
+        targetValue = when {
+            selected -> Orbit.panel
+            feedback.isHovered -> Color.White.copy(alpha = 0.04f)
+            else -> Color.Transparent
+        },
+        animationSpec = Motion.touchSpec(),
+        label = "row",
+    )
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (selected) Orbit.panel else Orbit.bg1)
-            .clickable(onClick = onClick)
+            .background(fill)
+            .clickable(
+                interactionSource = feedback.interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Avatar(contact.displayName)
@@ -239,14 +286,81 @@ private fun ContactRow(contact: Contact, selected: Boolean, onClick: () -> Unit)
                     color = Orbit.label,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (contact.isVerified != 0L) {
                     Spacer(Modifier.width(6.dp))
                     VerifiedMark()
                 }
+                Spacer(Modifier.weight(1f))
+                summary?.at?.let {
+                    Text(clock(it), color = Orbit.label3, fontSize = 10.sp)
+                }
             }
-            if (contact.keyChangedAt != null) {
-                Text("Key changed - verify again", color = Orbit.label2, fontSize = 11.sp)
+
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val line = when {
+                    contact.keyChangedAt != null -> "Key changed - verify again"
+                    summary?.preview.isNullOrBlank() -> "No messages yet"
+                    // "You: " is how anyone reading a list knows which way the
+                    // last line went without opening the chat.
+                    summary.outgoing -> "You: ${summary.preview}"
+                    else -> summary.preview
+                }
+                Text(
+                    line,
+                    color = if (contact.keyChangedAt != null) Orbit.label2 else Orbit.label3,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                summary?.unread?.let { unread ->
+                    if (unread > 0) {
+                        Spacer(Modifier.width(8.dp))
+                        CountBadge(unread)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * What a pane shows when it has nothing in it.
+ *
+ * A line of grey text in the middle of a black rectangle reads as a screen that
+ * failed to load. An icon, a sentence and, where there is one, the action that
+ * fills the space, reads as a state.
+ */
+@Composable
+private fun EmptyState(
+    icon: Icon,
+    title: String,
+    detail: String,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, size = 26.dp, tint = Orbit.label3.copy(alpha = 0.5f))
+            Spacer(Modifier.height(14.dp))
+            Text(title, color = Orbit.label2, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                detail,
+                color = Orbit.label3,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 260.dp),
+            )
+            if (action != null && onAction != null) {
+                Spacer(Modifier.height(18.dp))
+                GhostButton(action, icon = Icon.PLUS, onClick = onAction)
             }
         }
     }
@@ -262,28 +376,55 @@ private fun ContactRow(contact: Contact, selected: Boolean, onClick: () -> Unit)
 private fun VerifiedMark() {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(13.dp).background(Orbit.label, CircleShape),
+        modifier = Modifier.size(14.dp).background(Orbit.label, CircleShape),
     ) {
-        Text("✓", color = Orbit.ink, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        Icon(Icon.CHECK, size = 9.dp, tint = Orbit.ink)
     }
 }
 
 @Composable
-private fun Avatar(name: String) {
+private fun Avatar(name: String, size: androidx.compose.ui.unit.Dp = 34.dp) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(34.dp)
+            .size(size)
             .background(Orbit.panel, CircleShape)
             .border(0.75.dp, Orbit.hairline, CircleShape),
     ) {
         Text(
             name.take(1).uppercase().ifBlank { "?" },
             color = Orbit.label2,
-            fontSize = 14.sp,
+            fontSize = (size.value * 0.42f).sp,
             fontWeight = FontWeight.SemiBold,
         )
     }
+}
+
+/**
+ * A word that acts as a button, used in the thin bars where a pill would be too
+ * heavy. It still has to react to the pointer, or it reads as a label.
+ */
+@Composable
+private fun TextAction(label: String, emphasis: Boolean = false, onClick: () -> Unit) {
+    val feedback = rememberFeedback()
+
+    Text(
+        label,
+        color = if (emphasis) Orbit.label else Orbit.label3.copy(alpha = 0.75f + 0.25f * feedback.lift),
+        fontSize = 12.sp,
+        fontWeight = if (emphasis) FontWeight.SemiBold else FontWeight.Normal,
+        modifier = Modifier
+            .background(
+                Color.White.copy(alpha = 0.06f * feedback.lift),
+                RoundedCornerShape(8.dp),
+            )
+            .clickable(
+                interactionSource = feedback.interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    )
 }
 
 // MARK: - Right pane
@@ -292,16 +433,29 @@ private fun Avatar(name: String) {
 private fun ConversationPane(state: AppState, contact: Contact?, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxHeight()) {
         if (contact == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Pick a conversation", color = Orbit.label3, fontSize = 14.sp)
-            }
+            EmptyState(
+                icon = Icon.SEND,
+                title = "Pick a conversation",
+                detail = "Messages here go out as Solana transactions this machine pays for.",
+            )
             return@Column
         }
 
         ConversationHeader(contact) { state.open(AppState.Panel.SAFETY_NUMBER) }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Orbit.hairline))
 
-        MessageList(state.messages, Modifier.weight(1f))
+        if (state.messages.isEmpty()) {
+            Box(Modifier.weight(1f)) {
+                EmptyState(
+                    icon = Icon.SHIELD,
+                    title = "No messages yet",
+                    detail = "Say something. It is encrypted on this machine before it " +
+                        "goes anywhere, and only they can read it.",
+                )
+            }
+        } else {
+            MessageList(state.messages, Modifier.weight(1f))
+        }
 
         state.notice?.let { NoticeBar(it) }
         if (contact.keyChangedAt != null) {
@@ -338,7 +492,7 @@ private fun ConversationHeader(contact: Contact, onVerify: () -> Unit) {
             )
         }
         Spacer(Modifier.weight(1f))
-        IconAction("✓", "Verify contact", onVerify)
+        IconButton(Icon.SHIELD, "Verify contact", onClick = onVerify)
     }
 }
 
@@ -428,25 +582,17 @@ private fun KeyChangeBar(onVerify: () -> Unit, onDismiss: () -> Unit) {
         Modifier.fillMaxWidth().background(Orbit.panel).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(Icon.WARNING, size = 16.dp, tint = Orbit.label)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("This contact's key changed", color = Orbit.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text("Compare safety numbers before continuing", color = Orbit.label2, fontSize = 11.sp)
         }
-        Text(
-            "Verify",
-            color = Orbit.label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clickable(onClick = onVerify).padding(8.dp),
-        )
+        TextAction("Verify", emphasis = true, onClick = onVerify)
+        Spacer(Modifier.width(4.dp))
         // Dismissing only stops the banner. It does not mark anyone verified,
         // because nobody but the user can say that.
-        Text(
-            "Dismiss",
-            color = Orbit.label3,
-            fontSize = 12.sp,
-            modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp),
-        )
+        TextAction("Dismiss", onClick = onDismiss)
     }
 }
 
@@ -465,28 +611,58 @@ private fun Composer(onSend: (String) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(16.dp),
     ) {
-        BasicTextField(
-            value = draft,
-            onValueChange = { if (it.length <= MAX_MESSAGE_CHARS) draft = it },
-            textStyle = TextStyle(color = Orbit.label, fontSize = 14.sp),
-            cursorBrush = SolidColor(Orbit.label),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { submit() }),
-            modifier = Modifier
+        Box(
+            Modifier
                 .weight(1f)
                 .background(Orbit.panel, RoundedCornerShape(14.dp))
                 .border(0.75.dp, Orbit.hairline, RoundedCornerShape(14.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-        )
+        ) {
+            if (draft.isEmpty()) {
+                Text("Message", color = Orbit.label3, fontSize = 14.sp)
+            }
+            BasicTextField(
+                value = draft,
+                onValueChange = { if (it.length <= MAX_MESSAGE_CHARS) draft = it },
+                textStyle = TextStyle(color = Orbit.label, fontSize = 14.sp),
+                cursorBrush = SolidColor(Orbit.label),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { submit() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            // Only once it matters: a counter on an empty box is noise, but a
+            // message cut off at the padding limit without warning is worse.
+            if (draft.length > MAX_MESSAGE_CHARS - 60) {
+                Text(
+                    "${MAX_MESSAGE_CHARS - draft.length}",
+                    color = Orbit.label3,
+                    fontSize = 10.sp,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                )
+            }
+        }
         Spacer(Modifier.width(10.dp))
+
+        val ready = draft.isNotBlank()
+        val feedback = rememberFeedback(ready)
+        val fill by animateColorAsState(
+            targetValue = if (ready) Color.White.copy(alpha = 0.88f + 0.12f * feedback.lift) else Orbit.panel,
+            animationSpec = Motion.touchSpec(),
+            label = "send",
+        )
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(40.dp)
-                .background(if (draft.isBlank()) Orbit.panel else Orbit.label, CircleShape)
-                .clickable(enabled = draft.isNotBlank()) { submit() },
+                .scale(feedback.scale)
+                .background(fill, CircleShape)
+                .clickable(
+                    enabled = ready,
+                    interactionSource = feedback.interactionSource,
+                    indication = null,
+                ) { submit() },
         ) {
-            Text("➤", color = if (draft.isBlank()) Orbit.label3 else Orbit.ink, fontSize = 15.sp)
+            Icon(Icon.SEND, size = 16.dp, tint = if (ready) Orbit.ink else Orbit.label3)
         }
     }
 }
@@ -498,6 +674,8 @@ private fun Composer(onSend: (String) -> Unit) {
  */
 private const val MAX_MESSAGE_CHARS = 350
 
+// The clock follows the machine's locale on purpose: unlike a balance, a time
+// of day is meant to look the way this user expects.
 private val clockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
 private fun clock(epochMillis: Long): String = clockFormat.format(Date(epochMillis))

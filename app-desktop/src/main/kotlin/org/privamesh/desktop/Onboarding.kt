@@ -45,9 +45,11 @@ fun WelcomeScreen(state: AppState) {
 
         Spacer(Modifier.height(36.dp))
 
-        PrimaryButton("Create an account", onClick = state::createAccount)
-        Spacer(Modifier.height(12.dp))
-        GhostButton("I have a recovery phrase", onClick = state::beginRestore)
+        Column(Modifier.width(320.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            PrimaryButton("Create an account", fillWidth = true, onClick = state::createAccount)
+            Spacer(Modifier.height(12.dp))
+            GhostButton("I have a recovery phrase", fillWidth = true, onClick = state::beginRestore)
+        }
 
         Spacer(Modifier.height(28.dp))
         Text(
@@ -105,7 +107,10 @@ fun PhraseScreen(words: List<String>, onContinue: () -> Unit) {
         // The whole row toggles, not just the box: people aim at the words.
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable { confirmed = !confirmed },
+            modifier = Modifier.clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+            ) { confirmed = !confirmed },
         ) {
             Checkbox(checked = confirmed) { confirmed = !confirmed }
             Spacer(Modifier.width(10.dp))
@@ -113,7 +118,9 @@ fun PhraseScreen(words: List<String>, onContinue: () -> Unit) {
         }
 
         Spacer(Modifier.height(20.dp))
-        PrimaryButton("Continue", enabled = confirmed, onClick = onContinue)
+        Box(Modifier.width(320.dp)) {
+            PrimaryButton("Continue", enabled = confirmed, fillWidth = true, onClick = onContinue)
+        }
     }
 }
 
@@ -151,9 +158,16 @@ fun RestoreScreen(state: AppState) {
         }
 
         Spacer(Modifier.height(20.dp))
-        PrimaryButton("Restore", enabled = input.isNotBlank()) { state.restore(input) }
-        Spacer(Modifier.height(10.dp))
-        GhostButton("Back", onClick = state::backToWelcome)
+        Column(Modifier.width(320.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Always enabled, and it says what is missing rather than sitting
+            // there greyed out: a dead button is the defect App Review caught
+            // twice on the phone app.
+            PrimaryButton("Restore", fillWidth = true) {
+                if (input.isBlank()) state.noteMissingPhrase() else state.restore(input)
+            }
+            Spacer(Modifier.height(10.dp))
+            GhostButton("Back", icon = Icon.CHEVRON_LEFT, fillWidth = true, onClick = state::backToWelcome)
+        }
     }
 }
 

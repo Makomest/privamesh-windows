@@ -86,7 +86,7 @@ class PanelsUiTest {
         // head is enough to tell it apart, and Copy hands over the whole thing.
         val link = requireNotNull(state.myInviteLink)
         onNodeWithText(link.take(28), substring = true).assertIsDisplayed()
-        onNodeWithText("Copy link").assertIsDisplayed()
+        onNodeWithText("Copy invite link").assertIsDisplayed()
         // The link carries a published bundle. The phrase is the account itself
         // and must never appear on a screen whose whole purpose is handing
         // something to another person.
@@ -102,11 +102,11 @@ class PanelsUiTest {
 
         setContent { PrivaMeshTheme { AddContactPanel(state) {} } }
 
-        onNodeWithText("Add").performClick()
+        onNodeWithText("Add contact").performClick()
         assertTrue(state.contacts.isEmpty(), "an empty box must not add anyone")
 
-        onNodeWithText("Paste the invite link they sent you.").assertIsDisplayed()
-        onNodeWithText("Add").assertIsDisplayed()
+        onNodeWithText("Paste their invite link").assertIsDisplayed()
+        onNodeWithText("Add contact").assertIsDisplayed()
     }
 
     // MARK: - Safety numbers
@@ -183,9 +183,9 @@ class PanelsUiTest {
     @Test
     fun `the About panel says what the update check sends and can switch it off`() = runComposeUiTest {
         val state = readyState()
-        state.open(AppState.Panel.ABOUT)
+        state.openSettings(SettingsPage.ABOUT)
 
-        setContent { PrivaMeshTheme { AboutPanel(state) {} } }
+        setContent { PrivaMeshTheme { SettingsPanel(state) {} } }
 
         onNodeWithText("Version ${state.version}").assertIsDisplayed()
         onNodeWithText("Check for updates").assertIsDisplayed()
@@ -201,9 +201,9 @@ class PanelsUiTest {
     @Test
     fun `the wallet panel shows the address and warns about where funds come from`() = runComposeUiTest {
         val state = readyState()
-        state.open(AppState.Panel.WALLET)
+        state.openSettings(SettingsPage.WALLET)
 
-        setContent { PrivaMeshTheme { WalletPanel(state) {} } }
+        setContent { PrivaMeshTheme { SettingsPanel(state) {} } }
 
         onNodeWithText(requireNotNull(state.account).address).assertIsDisplayed()
         // The funding source is the one thing on this screen that can undo the

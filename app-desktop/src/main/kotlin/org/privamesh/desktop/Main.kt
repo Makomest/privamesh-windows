@@ -1,5 +1,6 @@
 package org.privamesh.desktop
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -86,13 +87,22 @@ private fun ui() = application {
         window.minimumSize = java.awt.Dimension(900, 600)
 
         PrivaMeshTheme {
-            when (val screen = state.screen) {
-                AppState.Screen.Loading -> Splash()
-                AppState.Screen.Locked -> LockScreen(state)
-                AppState.Screen.Welcome -> WelcomeScreen(state)
-                is AppState.Screen.ShowPhrase -> PhraseScreen(screen.words, state::phraseAcknowledged)
-                AppState.Screen.Restore -> RestoreScreen(state)
-                AppState.Screen.Main -> MainScreen(state)
+            // Crossfaded, because these are whole-surface changes: onboarding to
+            // the chats, or the chats to a lock screen. Cutting between them
+            // looks like the app restarted.
+            Crossfade(
+                targetState = state.screen,
+                animationSpec = Motion.screenSpec(),
+                label = "screen",
+            ) { screen ->
+                when (screen) {
+                    AppState.Screen.Loading -> Splash()
+                    AppState.Screen.Locked -> LockScreen(state)
+                    AppState.Screen.Welcome -> WelcomeScreen(state)
+                    is AppState.Screen.ShowPhrase -> PhraseScreen(screen.words, state::phraseAcknowledged)
+                    AppState.Screen.Restore -> RestoreScreen(state)
+                    AppState.Screen.Main -> MainScreen(state)
+                }
             }
         }
     }

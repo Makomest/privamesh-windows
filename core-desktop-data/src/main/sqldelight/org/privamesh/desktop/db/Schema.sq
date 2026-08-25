@@ -123,3 +123,23 @@ UPDATE message SET status = ? WHERE id = ?;
 
 purgeOlderThan:
 DELETE FROM message WHERE contactId = ? AND sentAt < ?;
+
+-- One row per conversation for the list: the last line, when it was, and how
+-- many are unread. Done in SQL rather than by loading every message, because the
+-- list is drawn on every poll and a chat can hold thousands.
+--
+-- LEFT JOIN rather than correlated subqueries in the SELECT list: SQLDelight
+-- types a scalar subquery as non-null, so a contact with no messages yet came
+-- back as a null in a non-null field and threw while mapping the row.
+conversationSummaries:
+SELECT
+    c.id      AS contactId,
+    last.body       AS lastBody,
+    last.kind       AS lastKind,
+    last.isOutgoing AS lastOutgoing,
+    last.sentAt     AS lastAt,
+    (SELECT COUNT(*) FROM message m WHERE m.contactId = c.id AND m.isOutgoing = 0 AND m.isRead = 0) AS unread
+FROM contact c
+LEFT JOIN message last
+       ON last.id = (SELECT m.id FROM message m WHERE m.contactId = c.id ORDER BY m.sentAt DESC LIMIT 1)
+WHERE c.ownerAddress = ?;

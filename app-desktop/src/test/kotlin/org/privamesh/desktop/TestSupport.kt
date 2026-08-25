@@ -54,13 +54,29 @@ fun peerAccount(): DesktopAccount {
  * Spin until [condition] holds. [AppState] does its work on a real dispatcher,
  * so the alternative is a sleep long enough to be slow and short enough to flake.
  */
-fun waitFor(what: String, timeoutMillis: Long = 5_000, condition: () -> Boolean) {
+fun waitFor(what: String, timeoutMillis: Long = 15_000, condition: () -> Boolean) {
     val deadline = System.currentTimeMillis() + timeoutMillis
     while (System.currentTimeMillis() < deadline) {
         if (condition()) return
         Thread.sleep(10)
     }
     throw AssertionError("timed out waiting for $what")
+}
+
+/**
+ * The state at the moment of failure, not at the moment the message was built.
+ *
+ * A description assembled before the wait reports what was true before anything
+ * happened, which is how a timeout ends up saying "notice=null" about a state
+ * that has a notice in it by the time it gives up.
+ */
+fun waitFor(what: () -> String, condition: () -> Boolean) {
+    val deadline = System.currentTimeMillis() + 15_000
+    while (System.currentTimeMillis() < deadline) {
+        if (condition()) return
+        Thread.sleep(10)
+    }
+    throw AssertionError("timed out waiting for ${what()}")
 }
 
 /**

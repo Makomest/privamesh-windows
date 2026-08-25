@@ -32,6 +32,8 @@ CREATE TABLE contact (
     keyChangedAt         INTEGER,
     disappearSeconds     INTEGER NOT NULL DEFAULT 0,
     paymentAddress       TEXT NOT NULL DEFAULT '',
+    -- Session openers already accepted from this contact; see noteConsumedInit.
+    consumedInitDigests  BLOB,
     createdAt            INTEGER NOT NULL
 );
 
@@ -62,8 +64,8 @@ INSERT OR REPLACE INTO contact(
     isSessionEstablished, stealthRoot, isInitiator, sendIndex, recvIndex, isSelf,
     profileData, ownerAddress, myNote, isMuted, isFavourite, inCircle, isBlocked,
     isVerified, verifiedAt, knownIdentityKey, keyChangedAt, disappearSeconds,
-    paymentAddress, createdAt
-) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);
+    paymentAddress, consumedInitDigests, createdAt
+) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);
 
 contactById:
 SELECT * FROM contact WHERE id = ?;
@@ -151,3 +153,13 @@ WHERE c.ownerAddress = ?;
 -- nothing to say why. A re-scanned QR is an ordinary thing, not a new person.
 refreshPublishedCard:
 UPDATE contact SET prekeyBundleBase64 = ?, displayName = ? WHERE id = ?;
+
+-- Session-init replay record.
+--
+-- A session-opening envelope is self-contained, so it decrypts again every time
+-- it is seen. Replay detection used to be the transaction signature, and a copy
+-- of the same memo in a new transaction has a new one - so an old opener could
+-- arrive as a fresh message and replace the live ratchet. Concatenated 32-byte
+-- SHA-256 digests, newest last.
+noteConsumedInit:
+UPDATE contact SET consumedInitDigests = ? WHERE id = ?;

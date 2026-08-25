@@ -60,9 +60,10 @@ class BackgroundLoopsTest {
             app.lock()
             waitFor("locked") { app.screen is AppState.Screen.Locked }
             app.unlock("1234")
-            waitFor(
-                "unlocked (round $round; notice=${app.lockNotice}; cooldown=${app.lockoutSecondsLeft})",
-            ) { app.screen is AppState.Screen.Main }
+            waitFor({
+                "unlocked (round $round; screen=${app.screen}; " +
+                    "notice=${app.lockNotice}; cooldown=${app.lockoutSecondsLeft})"
+            }) { app.screen is AppState.Screen.Main }
         }
 
         // Let the one-shot work from each unlock finish, so what is left running

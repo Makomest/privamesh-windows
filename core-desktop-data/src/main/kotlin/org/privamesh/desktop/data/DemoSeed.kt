@@ -38,7 +38,8 @@ object DemoSeed {
             profileData = null, ownerAddress = ownerAddress, myNote = "", isMuted = 0L,
             isFavourite = 1L, inCircle = 1L, isBlocked = 0L,
             isVerified = 1L, verifiedAt = now, knownIdentityKey = null, keyChangedAt = null,
-            disappearSeconds = 0L, paymentAddress = "", createdAt = now - 90_000_000,
+            disappearSeconds = 0L, paymentAddress = "", consumedInitDigests = null,
+            createdAt = now - 90_000_000,
         )
 
         script.forEachIndexed { index, (body, outgoing, minutesAgo) ->

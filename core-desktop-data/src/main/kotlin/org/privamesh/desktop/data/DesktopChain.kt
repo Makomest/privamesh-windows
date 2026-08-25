@@ -42,6 +42,16 @@ class InMemoryChain : DesktopChain {
 
     fun fund(address: String, lamports: Long) { balances[address] = lamports }
 
+    /**
+     * Put a memo at an address without going through [submit].
+     *
+     * What an attacker does: copy bytes that are already public into a
+     * transaction of their own. Used by the replay tests.
+     */
+    fun injectMemo(address: String, memo: ChainMemo) {
+        memos.getOrPut(address) { mutableListOf() }.add(memo)
+    }
+
     /** Every memo ever submitted, for checking that nothing readable leaked. */
     fun everything(): List<String> = memos.values.flatten().map { it.memo }
 

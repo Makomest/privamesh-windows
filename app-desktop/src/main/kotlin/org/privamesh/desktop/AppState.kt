@@ -735,6 +735,7 @@ class AppState(
                         myNote = "", isMuted = 0L, isFavourite = 0L, inCircle = 0L, isBlocked = 0L,
                         isVerified = 0L, verifiedAt = null, knownIdentityKey = null,
                         keyChangedAt = null, disappearSeconds = 0L, paymentAddress = "",
+                        consumedInitDigests = null,
                         createdAt = System.currentTimeMillis(),
                     )
                 }

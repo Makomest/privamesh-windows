@@ -172,11 +172,28 @@ class DesktopMessenger(
         }.getOrNull().orEmpty()
 
         var stored = 0
-        for ((message, state) in accepted) {
+        for (opening in accepted) {
+            val message = opening.message
+            val state = opening.state
             if (state.contactAddress == UNKNOWN_SENDER) continue
             if (q.messageExists(message.signature).executeAsOne() > 0) continue
 
+            // An opener we have already accepted is ignored, whatever transaction
+            // carries it. A session-init decrypts every time it is seen, so a copy
+            // in a new transaction otherwise arrives as a fresh message from a
+            // trusted contact - same identity key, so no key-change warning - and
+            // rolls the live session back to it.
+            val digest = opening.digest
+            val contact = q.contactById(state.contactAddress).executeAsOneOrNull()
+            if (digest != null && contact != null && contact.hasConsumedInit(digest)) continue
+
             Conversations.save(store, state)
+            if (digest != null) {
+                q.noteConsumedInit(
+                    consumedInitDigests = withConsumedInit(contact?.consumedInitDigests, digest),
+                    id = state.contactAddress,
+                )
+            }
             q.insertMessage(
                 id = message.signature,
                 contactId = state.contactAddress,
@@ -195,7 +212,34 @@ class DesktopMessenger(
         return stored
     }
 
+    /** True when this opener has already been accepted from this contact. */
+    private fun org.privamesh.desktop.db.Contact.hasConsumedInit(digest: ByteArray): Boolean {
+        val stored = consumedInitDigests ?: return false
+        var offset = 0
+        while (offset + DIGEST_BYTES <= stored.size) {
+            if (stored.copyOfRange(offset, offset + DIGEST_BYTES).contentEquals(digest)) return true
+            offset += DIGEST_BYTES
+        }
+        return false
+    }
+
+    /** The record with [digest] appended; the oldest entries fall off the front. */
+    private fun withConsumedInit(stored: ByteArray?, digest: ByteArray): ByteArray {
+        val appended = (stored ?: ByteArray(0)) + digest
+        val maxBytes = MAX_CONSUMED_INITS * DIGEST_BYTES
+        return if (appended.size > maxBytes) {
+            appended.copyOfRange(appended.size - maxBytes, appended.size)
+        } else {
+            appended
+        }
+    }
+
     private companion object {
+        const val DIGEST_BYTES = 32
+
+        /** Enough for a contact who re-initialises now and then; a kilobyte a row. */
+        const val MAX_CONSUMED_INITS = 32
+
         /** Two signatures plus the priority fee: what one message actually costs. */
         /** Shared with Android: the send path and the balance display must agree. */
         const val FEE_FLOOR_LAMPORTS = org.privamesh.chain.FeeWallet.LAMPORTS_PER_MESSAGE

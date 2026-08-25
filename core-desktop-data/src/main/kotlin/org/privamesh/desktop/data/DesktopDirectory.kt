@@ -41,15 +41,20 @@ class DesktopDirectory(
         val needle = query.trim()
         if (needle.isEmpty()) return null
 
-        // The registry is read newest-first and can be long, so this takes one
-        // generous page rather than walking the whole history: a handle that was
-        // published years ago and never touched since is not what anyone is
-        // searching for.
-        val memos = runCatching {
-            chain.memosAt(Discovery.REGISTRY_ADDRESS, DISCOVERY_PAGE_SIZE).map { it.memo }
+        // Each memo is kept with the time the chain says it landed, because that
+        // order is what decides who owns a handle. The timestamp inside a record
+        // decides nothing: the registry is a public address, and anyone could
+        // write a far-future number into their own record and take over an
+        // existing handle for one network fee.
+        val entries = runCatching {
+            chain.memosAt(Discovery.REGISTRY_ADDRESS, DISCOVERY_PAGE_SIZE).mapNotNull { memo ->
+                // No block time means the transaction cannot be ordered, and a
+                // record that cannot be ordered cannot win a first-claim contest.
+                memo.blockTimeSeconds?.let { memo.memo to it }
+            }
         }.getOrDefault(emptyList())
 
-        return Discovery.latestUsable(memos, needle)
+        return Discovery.ownerRecord(Discovery.dated(entries), needle)
     }
 
     /**

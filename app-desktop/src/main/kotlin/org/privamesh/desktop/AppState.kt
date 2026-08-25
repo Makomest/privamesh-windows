@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -228,6 +229,19 @@ class AppState(
     @Volatile
     private var lastInputAt: Long = System.currentTimeMillis()
 
+    /**
+     * The long-lived loops, held so they are replaced rather than stacked.
+     *
+     * Every unlock adopts the account again, and locking and unlocking is an
+     * ordinary thing to do several times a day. Starting a fresh loop each time
+     * left the app with a pile of them: more RPC traffic than anyone asked for,
+     * and two pollers decrypting the same arrival at once - a race over ratchet
+     * state, not a performance problem.
+     */
+    private var pollJob: Job? = null
+    private var idleJob: Job? = null
+    private var lockoutJob: Job? = null
+
     private var messenger: DesktopMessenger? = null
     private var wallet: FeeWallet? = null
 
@@ -347,6 +361,10 @@ class AppState(
         this.account = null
         messenger = null
         wallet = null
+        pollJob?.cancel()
+        pollJob = null
+        idleJob?.cancel()
+        idleJob = null
         contacts = emptyList()
         messages = emptyList()
         selectedContactId = null
@@ -377,7 +395,8 @@ class AppState(
      * open, and its owner is in another room.
      */
     private fun startIdleWatch() {
-        scope.launch {
+        idleJob?.cancel()
+        idleJob = scope.launch {
             while (isActive) {
                 delay(IDLE_CHECK_MILLIS)
                 if (screen !is Screen.Main || !passcodes.isPasscodeSet) continue
@@ -405,8 +424,23 @@ class AppState(
             when (val result = withContext(Dispatchers.IO) { passcodes.verify(passcode) }) {
                 PasscodeVault.Verification.Correct -> {
                     lockNotice = null
-                    pendingAccount?.let { adopt(it) }
-                    pendingAccount = null
+                    val account = pendingAccount
+                    if (account == null) {
+                        // Nothing to open. Reload rather than sit on a lock screen
+                        // that accepts the passcode and then does nothing.
+                        start()
+                    } else {
+                        // Anything thrown in here used to leave the window on the
+                        // lock screen with no message: the right passcode, entered
+                        // correctly, simply had no effect and there was no way to
+                        // tell why.
+                        runCatching { adopt(account) }
+                            .onSuccess { pendingAccount = null }
+                            .onFailure { failure ->
+                                lockNotice = "Could not open the account: " +
+                                    (failure.message ?: failure::class.simpleName ?: "unknown error")
+                            }
+                    }
                 }
                 // The duress code. No warning, no confirmation, no message
                 // afterwards: the point is that the screen that follows is
@@ -436,7 +470,8 @@ class AppState(
      * restart cannot shorten the wait: the deadline is what is stored.
      */
     private fun startLockoutTicker() {
-        scope.launch {
+        lockoutJob?.cancel()
+        lockoutJob = scope.launch {
             while (isActive && screen is Screen.Locked) {
                 val remaining = ceilSeconds(passcodes.lockoutRemainingMillis)
                 if (remaining != lockoutSecondsLeft) {
@@ -459,6 +494,12 @@ class AppState(
      * permanent, and no button here changes that.
      */
     private fun destroyAccount() {
+        pollJob?.cancel()
+        pollJob = null
+        idleJob?.cancel()
+        idleJob = null
+        lockoutJob?.cancel()
+        lockoutJob = null
         messenger = null
         wallet = null
         account?.let { runCatching { DesktopProfile(it.address).clear() } }
@@ -489,7 +530,10 @@ class AppState(
     fun setPasscode(new: String, current: String? = null): Boolean {
         val alreadySet = passcodes.isPasscodeSet
         if (alreadySet) {
-            if (passcodes.verify(current.orEmpty()) !is PasscodeVault.Verification.Correct) {
+            // confirms, not verify: this is a screen inside an already unlocked
+            // window, and burning throttle attempts here lets someone lock
+            // themselves out of their own account by mistyping in settings.
+            if (!passcodes.confirms(current.orEmpty())) {
                 notice = "That is not your current passcode."
                 return false
             }
@@ -504,7 +548,7 @@ class AppState(
     }
 
     fun removePasscode(current: String): Boolean {
-        if (passcodes.verify(current) !is PasscodeVault.Verification.Correct) {
+        if (!passcodes.confirms(current)) {
             notice = "That is not your current passcode."
             return false
         }
@@ -616,19 +660,36 @@ class AppState(
 
         scope.launch {
             withContext(Dispatchers.IO) {
-                store.db.schemaQueries.upsertContact(
-                    id = card.address,
-                    displayName = card.profile?.nickname?.takeIf { it.isNotBlank() }
-                        ?: card.address.take(8),
-                    prekeyBundleBase64 = card.bundle,
-                    sessionData = null, myEphemeralKeyData = null, isSessionEstablished = 0L,
-                    stealthRoot = null, isInitiator = 0L, sendIndex = 0L, recvIndex = 0L,
-                    isSelf = 0L, profileData = null, ownerAddress = ownerAddress,
-                    myNote = "", isMuted = 0L, isFavourite = 0L, inCircle = 0L, isBlocked = 0L,
-                    isVerified = 0L, verifiedAt = null, knownIdentityKey = null,
-                    keyChangedAt = null, disappearSeconds = 0L, paymentAddress = "",
-                    createdAt = System.currentTimeMillis(),
-                )
+                val queries = store.db.schemaQueries
+                val existing = queries.contactById(card.address).executeAsOneOrNull()
+
+                if (existing != null) {
+                    // Already known. Only the published parts are refreshed: the row
+                    // also holds the ratchet, and overwriting that resets the
+                    // session - messages stop decrypting on one side and nothing
+                    // says why. People re-scan a QR for all sorts of ordinary
+                    // reasons.
+                    queries.refreshPublishedCard(
+                        prekeyBundleBase64 = card.bundle,
+                        displayName = card.profile?.nickname?.takeIf { it.isNotBlank() }
+                            ?: existing.displayName,
+                        id = card.address,
+                    )
+                } else {
+                    queries.upsertContact(
+                        id = card.address,
+                        displayName = card.profile?.nickname?.takeIf { it.isNotBlank() }
+                            ?: card.address.take(8),
+                        prekeyBundleBase64 = card.bundle,
+                        sessionData = null, myEphemeralKeyData = null, isSessionEstablished = 0L,
+                        stealthRoot = null, isInitiator = 0L, sendIndex = 0L, recvIndex = 0L,
+                        isSelf = 0L, profileData = null, ownerAddress = ownerAddress,
+                        myNote = "", isMuted = 0L, isFavourite = 0L, inCircle = 0L, isBlocked = 0L,
+                        isVerified = 0L, verifiedAt = null, knownIdentityKey = null,
+                        keyChangedAt = null, disappearSeconds = 0L, paymentAddress = "",
+                        createdAt = System.currentTimeMillis(),
+                    )
+                }
             }
             refreshContacts()
             notice = null
@@ -776,7 +837,8 @@ class AppState(
      * straightforward loop iOS uses rather than the compromise Android needs.
      */
     private fun startPolling() {
-        scope.launch {
+        pollJob?.cancel()
+        pollJob = scope.launch {
             while (isActive) {
                 val messenger = messenger ?: break
                 val summary = withContext(Dispatchers.IO) { runCatching { messenger.receive() }.getOrNull() }

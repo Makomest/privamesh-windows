@@ -38,8 +38,6 @@ object SecretStores {
  */
 class DpapiSecretStore(private val root: Path) : SecretStore {
 
-    init { Files.createDirectories(root) }
-
     private fun file(key: String): Path = root.resolve("$key.dpapi")
 
     override fun read(key: String): SecretRead {
@@ -57,6 +55,10 @@ class DpapiSecretStore(private val root: Path) : SecretStore {
     }
 
     override fun write(key: String, value: ByteArray): Boolean = try {
+        // Created on write rather than once at startup: a wipe deletes the whole
+        // account directory, and this store outlives it - the next thing the user
+        // does is create an account, which writes here.
+        Files.createDirectories(root)
         Files.write(file(key), Crypt32Util.cryptProtectData(value))
         true
     } catch (t: Throwable) {
@@ -78,7 +80,14 @@ class DpapiSecretStore(private val root: Path) : SecretStore {
  */
 class DevSecretStore(private val root: Path) : SecretStore {
 
-    init {
+    /**
+     * Make the directory and drop the warning in it.
+     *
+     * Called on every write rather than once in `init`, because a wipe deletes the
+     * account directory out from under this store and the very next thing the user
+     * does is create an account.
+     */
+    private fun prepare() {
         Files.createDirectories(root)
         val warning = root.resolve("INSECURE-DEV-STORE.txt")
         if (!Files.exists(warning)) {
@@ -106,6 +115,7 @@ class DevSecretStore(private val root: Path) : SecretStore {
     }
 
     override fun write(key: String, value: ByteArray): Boolean = try {
+        prepare()
         val path = file(key)
         Files.write(path, value)
         runCatching {

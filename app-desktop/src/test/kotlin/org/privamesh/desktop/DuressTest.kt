@@ -123,6 +123,8 @@ class DuressTest {
             ),
         )
         waitFor("the contact") { running.contacts.isNotEmpty() }
+        running.send("the sentence that must not survive")
+        waitFor("the message") { running.messages.isNotEmpty() }
         assertTrue(Files.exists(root.resolve("privamesh.db")))
 
         // Reopen, and enter the other code.
@@ -138,8 +140,22 @@ class DuressTest {
         assertNull(reopened.notice, "a notice would announce that something happened")
         assertNull(reopened.lockNotice)
 
-        assertFalse(Files.exists(root), "the account directory survived: $root")
-        assertNull(DesktopAccount.load(DesktopStore(root).secrets), "the phrase is still readable")
+        // The directory itself comes back, empty, because the window keeps using
+        // this store for whatever the user does next. What must not come back is
+        // anything that was in it.
+        assertNull(DesktopAccount.load(store.secrets), "the phrase is still readable")
+        assertTrue(
+            store.db.schemaQueries.contactsForOwner(account.address).executeAsList().isEmpty(),
+            "the contacts survived the wipe",
+        )
+
+        val needle = "the sentence that must not survive".toByteArray()
+        val survivors = root.toFile().walkTopDown()
+            .filter { it.isFile }
+            .filter { file -> runCatching { file.readBytes().containsSequence(needle) }.getOrDefault(false) }
+            .map { it.path }
+            .toList()
+        assertTrue(survivors.isEmpty(), "a message survived in: $survivors")
     }
 
     // MARK: - Cooldown
@@ -226,4 +242,62 @@ class DuressTest {
         assertTrue(app.screen is AppState.Screen.Locked, "the wipe must not run during a cooldown")
         assertTrue(java.nio.file.Files.exists(store.root), "nothing should have been erased")
     }
+
+    /**
+     * Mistyping inside settings must not lock the app.
+     *
+     * The throttle exists to make guessing expensive at the lock screen. Applying
+     * it to the "confirm it is you" field in settings means someone who fumbles
+     * their own passcode a few times, while already inside the app, is locked out
+     * of their account for an hour.
+     */
+    @Test
+    fun `wrong passcodes in settings do not start a cooldown`() {
+        val state = readyState()
+        assertTrue(state.setPasscode("1234"))
+
+        repeat(8) {
+            assertFalse(state.setPasscode("5678", current = "0000"))
+            assertFalse(state.setDuressPasscode("9999", "0000"))
+        }
+
+        // Nothing was counted, so the lock screen still opens on the first try.
+        state.lock()
+        waitFor("locked") { state.screen is AppState.Screen.Locked }
+        assertEquals(0L, state.lockoutSecondsLeft, "settings mistakes started a cooldown")
+
+        state.unlock("1234")
+        waitFor("unlocked") { state.screen is AppState.Screen.Main }
+    }
+
+    /**
+     * The duress code is not a passcode, so it cannot authorise settings changes.
+     *
+     * Otherwise it would unlock the very screen where it can be removed.
+     */
+    @Test
+    fun `the duress code cannot confirm changes in settings`() {
+        val state = readyState()
+        assertTrue(state.setPasscode("1234"))
+        assertTrue(state.setDuressPasscode("9999", "1234"))
+
+        assertFalse(state.setPasscode("5678", current = "9999"))
+        assertFalse(state.removePasscode("9999"))
+        assertFalse(state.removeDuressPasscode("9999"))
+
+        assertTrue(state.isPasscodeSet)
+        assertTrue(state.isDuressSet)
+    }
+}
+
+/** Naive substring search over bytes: enough for a "did this text survive" check. */
+private fun ByteArray.containsSequence(needle: ByteArray): Boolean {
+    if (needle.isEmpty() || needle.size > size) return false
+    outer@ for (start in 0..size - needle.size) {
+        for (offset in needle.indices) {
+            if (this[start + offset] != needle[offset]) continue@outer
+        }
+        return true
+    }
+    return false
 }

@@ -197,7 +197,8 @@ class DesktopMessenger(
 
     private companion object {
         /** Two signatures plus the priority fee: what one message actually costs. */
-        const val FEE_FLOOR_LAMPORTS = 10_600L
+        /** Shared with Android: the send path and the balance display must agree. */
+        const val FEE_FLOOR_LAMPORTS = org.privamesh.chain.FeeWallet.LAMPORTS_PER_MESSAGE
 
         /** Marks a session init from someone who is not in the address book. */
         const val UNKNOWN_SENDER = ""

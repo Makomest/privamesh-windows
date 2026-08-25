@@ -5,8 +5,10 @@ package org.privamesh.desktop.data
  * on. This turns lamports into the two things they actually care about: how many
  * messages are left, and whether it is time to top up.
  *
- * The phones never needed any of this - their fees are sponsored - which is why
- * none of it lives in the shared core.
+ * The price comes from the shared core, which Android uses as well. It was
+ * spelled out here and in two other places, and it is the number the send path
+ * refuses on - three copies of it would eventually disagree about when someone
+ * is out of funds.
  */
 class FeeWallet(
     private val chain: DesktopMessenger.Transport,
@@ -17,7 +19,7 @@ class FeeWallet(
      * what MemoTransactionBuilder actually assembles. Kept here rather than
      * guessed, because a wrong estimate shows the user a runway that is not there.
      */
-    val lamportsPerMessage: Long = 10_600
+    val lamportsPerMessage: Long = org.privamesh.chain.FeeWallet.LAMPORTS_PER_MESSAGE
 
     fun balance(): Balance {
         val lamports = runCatching { chain.balanceLamports(address) }.getOrElse { return Balance.Unknown }
@@ -26,7 +28,7 @@ class FeeWallet(
 
     sealed interface Balance {
         data class Known(val lamports: Long, val messagesLeft: Long) : Balance {
-            val sol: Double get() = lamports / 1_000_000_000.0
+            val sol: Double get() = lamports / org.privamesh.chain.FeeWallet.LAMPORTS_PER_SOL
 
             /** Below this the user should be nudged; above it, left alone. */
             val isLow: Boolean get() = messagesLeft in 1 until LOW_WATER
@@ -43,6 +45,6 @@ class FeeWallet(
 
     companion object {
         /** Roughly a week of ordinary use before the warning appears. */
-        const val LOW_WATER = 200L
+        const val LOW_WATER = org.privamesh.chain.FeeWallet.LOW_WATER
     }
 }

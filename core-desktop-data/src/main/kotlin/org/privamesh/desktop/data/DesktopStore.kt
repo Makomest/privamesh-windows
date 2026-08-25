@@ -17,8 +17,18 @@ import java.util.prefs.Preferences
  */
 class DesktopStore(val root: Path) {
 
-    val db: PrivaMeshDb
-    private val driver: SqlDriver
+    /**
+     * Not val: a wipe deletes the database and opens an empty one in its place.
+     *
+     * Everything above this holds one store for the life of the window, so if a
+     * wipe left it closed the app would look like a fresh install and refuse to
+     * become one - which is exactly the state someone lands in after using the
+     * duress code.
+     */
+    var db: PrivaMeshDb
+        private set
+
+    private var driver: SqlDriver
 
     /** Secrets: DPAPI on Windows, the loud dev store elsewhere. */
     val secrets = SecretStores.forThisPlatform(root.resolve("secrets"))
@@ -28,11 +38,17 @@ class DesktopStore(val root: Path) {
     val attempts: AttemptStore = attemptStore
 
     init {
+        driver = openDriver()
+        db = PrivaMeshDb(driver)
+    }
+
+    /** Open the database at [root], creating the schema when there is none yet. */
+    private fun openDriver(): SqlDriver {
         Files.createDirectories(root)
         val dbFile = root.resolve("privamesh.db")
         val fresh = !Files.exists(dbFile)
 
-        driver = JdbcSqliteDriver(
+        val opened = JdbcSqliteDriver(
             "jdbc:sqlite:${dbFile.toAbsolutePath()}",
             Properties().apply {
                 // Foreign keys are OFF by default in SQLite, which would silently
@@ -40,8 +56,8 @@ class DesktopStore(val root: Path) {
                 put("foreign_keys", "true")
             },
         )
-        if (fresh) PrivaMeshDb.Schema.create(driver)
-        db = PrivaMeshDb(driver)
+        if (fresh) PrivaMeshDb.Schema.create(opened)
+        return opened
     }
 
     fun close() = driver.close()
@@ -60,6 +76,12 @@ class DesktopStore(val root: Path) {
         // removed. Left behind, a wiped install would start life inside someone
         // else's cooldown - and after a duress wipe that is a tell.
         attemptStore.forget()
+
+        // Reopen empty. The window keeps using this store for whatever the user
+        // does next - create an account, restore one - and a closed driver would
+        // leave them looking at a first-run screen that cannot do anything.
+        driver = openDriver()
+        db = PrivaMeshDb(driver)
     }
 
     companion object {

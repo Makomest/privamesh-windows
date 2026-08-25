@@ -17,18 +17,25 @@ class DesktopProfile(
     private val address: String,
     private val prefs: Preferences = Preferences.userRoot().node("org/privamesh/desktop/profile"),
 ) {
+    // Every read and write is guarded. The preference store is a shared, external
+    // thing that can be locked, full or unavailable, and a display name is never
+    // worth failing to open someone's account over.
     var nickname: String
-        get() = prefs.get(key(NICKNAME), "").take(MAX_NICKNAME)
+        get() = runCatching { prefs.get(key(NICKNAME), "") }.getOrDefault("").take(MAX_NICKNAME)
         set(value) {
-            prefs.put(key(NICKNAME), value.trim().take(MAX_NICKNAME))
-            prefs.flush()
+            runCatching {
+                prefs.put(key(NICKNAME), value.trim().take(MAX_NICKNAME))
+                prefs.flush()
+            }
         }
 
     var bio: String
-        get() = prefs.get(key(BIO), "").take(MAX_BIO)
+        get() = runCatching { prefs.get(key(BIO), "") }.getOrDefault("").take(MAX_BIO)
         set(value) {
-            prefs.put(key(BIO), value.trim().take(MAX_BIO))
-            prefs.flush()
+            runCatching {
+                prefs.put(key(BIO), value.trim().take(MAX_BIO))
+                prefs.flush()
+            }
         }
 
     /** What other people see, or null when nothing has been set. */
@@ -50,9 +57,11 @@ class DesktopProfile(
      * exactly what someone using the duress code is trying to avoid.
      */
     fun clear() {
-        prefs.remove(key(NICKNAME))
-        prefs.remove(key(BIO))
-        prefs.flush()
+        runCatching {
+            prefs.remove(key(NICKNAME))
+            prefs.remove(key(BIO))
+            prefs.flush()
+        }
     }
 
     private fun key(field: String) = "$address.$field"

@@ -150,6 +150,8 @@ class LockingTest {
         app.unlock("9999")
 
         waitFor("the wipe") { app.screen is AppState.Screen.Welcome }
-        assertFalse(java.nio.file.Files.exists(store.root))
+        // The directory comes back empty, because the window keeps using this
+        // store for whatever happens next. The account is what must be gone.
+        assertNull(DesktopAccount.load(store.secrets), "the phrase survived the wipe")
     }
 }

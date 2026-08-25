@@ -143,3 +143,11 @@ FROM contact c
 LEFT JOIN message last
        ON last.id = (SELECT m.id FROM message m WHERE m.contactId = c.id ORDER BY m.sentAt DESC LIMIT 1)
 WHERE c.ownerAddress = ?;
+
+-- Re-adding someone who is already here.
+--
+-- Only the published half of the card. The row also holds the ratchet, and
+-- replacing that resets the session: messages stop decrypting on one side, with
+-- nothing to say why. A re-scanned QR is an ordinary thing, not a new person.
+refreshPublishedCard:
+UPDATE contact SET prekeyBundleBase64 = ?, displayName = ? WHERE id = ?;

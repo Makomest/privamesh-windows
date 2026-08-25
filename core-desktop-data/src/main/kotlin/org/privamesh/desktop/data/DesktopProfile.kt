@@ -46,8 +46,16 @@ class DesktopProfile(
         else ProfileSnapshot(nickname = nickname, bio = bio)
     }
 
-    /** The name to show for this account when none was chosen. */
-    fun displayName(): String = nickname.ifBlank { address.take(8) }
+    /**
+     * The name to show when none was chosen.
+     *
+     * The generated handle from the shared core, which is what iOS and Android
+     * derive from the same address. Showing the first eight characters of a base58
+     * address instead meant the same account looked like a different person on
+     * every client, and nobody could find anyone by name.
+     */
+    fun displayName(): String =
+        nickname.ifBlank { org.privamesh.messaging.Nicknames.generate(address) }
 
     /**
      * Forget this account's name and bio.

@@ -203,7 +203,10 @@ private fun CardPage(state: AppState) {
     Spacer(Modifier.height(18.dp))
     state.myQrPayload?.let { payload ->
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            QrCodeView(payload, size = 220.dp)
+            // Bigger than it needs to be on this screen, because a card with a
+            // post-quantum key is a 169-module code and a phone camera needs
+            // pixels per module, not a tidy square.
+            QrCodeView(payload, size = 280.dp)
         }
         Spacer(Modifier.height(12.dp))
         GhostButton("Show it full size", icon = Icon.QR, fillWidth = true) {
@@ -217,6 +220,21 @@ private fun CardPage(state: AppState) {
             dim = true,
         )
     }
+
+    PanelDivider()
+    SectionTitle("Be findable by name")
+    Explain(
+        "Your handle is ${state.myNickname}, derived from your address - the same " +
+            "one every PrivaMesh client shows for you. Publishing writes it to a " +
+            "public registry on Solana so someone can find you by typing it. It " +
+            "costs one message and cannot be taken back.",
+    )
+    state.publishState?.let {
+        Spacer(Modifier.height(10.dp))
+        Explain(it)
+    }
+    Spacer(Modifier.height(12.dp))
+    GhostButton("Publish my handle", icon = Icon.SEARCH, fillWidth = true) { state.publishHandle() }
 
     PanelDivider()
     SectionTitle("Invite link")

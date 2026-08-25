@@ -25,16 +25,30 @@ module list lives in `app-desktop/build.gradle.kts`; adding a dependency that
 reaches a new JDK module means adding it there, or the app fails at the moment
 that code first runs - which is after onboarding, on top of a real account.
 
-## Signing
+## Signing, and the SmartScreen warning
 
-An unsigned messenger download gets a SmartScreen warning, and telling people to
-click past that warning teaches them to install anything that claims to be
-PrivaMesh. Sign every release with an Authenticode certificate (OV needs
-reputation to build; EV clears SmartScreen immediately), and always timestamp so
-the signature outlives the certificate.
+An unsigned download gets "Windows protected your PC". That warning is about the
+publisher being unknown, not about anything found in the file - but telling
+people to click past it teaches them to install anything that claims to be
+PrivaMesh, which is the exact habit an attacker needs.
 
-The certificate is not in this repository and must not be. Keep it on a token or
-in the machine store and pass only its thumbprint.
+What removes it:
+
+| | Cost | Effect |
+|---|---|---|
+| Nothing (today) | 0 | Warning on every download, forever |
+| OV certificate | ~$200-400/yr | Warning until the signature builds reputation across enough installs |
+| EV certificate | ~$300-600/yr, hardware token, registered company | Warning gone from the first download |
+
+Until then the installer does the two things that are actually in our hands: it
+strips the mark-of-the-web from the unpacked files, so Windows does not re-warn
+about each one, and the download is published with a SHA-256 so anyone can check
+the bytes they received.
+
+Sign with `build-release.ps1 -CertificateThumbprint <thumbprint>`, and always
+timestamp so the signature outlives the certificate. The certificate is not in
+this repository and must not be: keep it on a token or in the machine store and
+pass only its thumbprint.
 
 ## After the build
 

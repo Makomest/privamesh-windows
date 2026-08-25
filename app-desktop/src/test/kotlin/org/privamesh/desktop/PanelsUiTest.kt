@@ -1,6 +1,7 @@
 package org.privamesh.desktop
 
 import androidx.compose.ui.test.ExperimentalTestApi
+
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -82,11 +83,11 @@ class PanelsUiTest {
 
         setContent { PrivaMeshTheme { AddContactPanel(state) {} } }
 
-        // Shown short, because the full link is several hundred characters. The
-        // head is enough to tell it apart, and Copy hands over the whole thing.
+        // assertExists, not assertIsDisplayed: the panel scrolls, and the link
+        // sits below the search and paste sections that come first.
         val link = requireNotNull(state.myInviteLink)
-        onNodeWithText(link.take(28), substring = true).assertIsDisplayed()
-        onNodeWithText("Copy invite link").assertIsDisplayed()
+        onNodeWithText(link.take(28), substring = true).assertExists()
+        onNodeWithText("Copy invite link").assertExists()
         // The link carries a published bundle. The phrase is the account itself
         // and must never appear on a screen whose whole purpose is handing
         // something to another person.
@@ -105,8 +106,8 @@ class PanelsUiTest {
         onNodeWithText("Add contact").performClick()
         assertTrue(state.contacts.isEmpty(), "an empty box must not add anyone")
 
-        onNodeWithText("Paste their invite link").assertIsDisplayed()
-        onNodeWithText("Add contact").assertIsDisplayed()
+        onNodeWithText("Paste their invite link").assertExists()
+        onNodeWithText("Add contact").assertExists()
     }
 
     // MARK: - Safety numbers

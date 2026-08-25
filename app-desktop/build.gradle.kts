@@ -146,6 +146,13 @@ val portableWindows by tasks.registering(Sync::class) {
     val stage = layout.buildDirectory.dir("portable-windows/PrivaMesh")
     into(stage)
 
+    // The installer scripts and the icon are copied in doLast, which Gradle cannot
+    // see. Without declaring them, editing an install script left the task
+    // up-to-date and the build kept shipping the previous one.
+    inputs.dir(rootProject.file("packaging")).withPropertyName("packaging")
+    inputs.property("appVersion", appVersion)
+    inputs.property("launch4j", project.findProperty("launch4j")?.toString() ?: "")
+
     from(tasks.jar) { into("app") }
     from(windowsRuntimeClasspath) { into("app") }
     from(rootProject.file("packaging/PrivaMesh.ico"))

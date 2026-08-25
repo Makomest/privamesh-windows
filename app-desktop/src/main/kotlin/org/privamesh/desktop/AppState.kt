@@ -15,9 +15,11 @@ import org.privamesh.crypto.ContactCard
 import org.privamesh.crypto.InviteLink
 import org.privamesh.crypto.PasscodeVault
 import org.privamesh.crypto.SafetyNumber
+import org.privamesh.messaging.Nicknames
 import org.privamesh.chain.SolanaRpcClient
 import org.privamesh.desktop.data.DesktopAccount
 import org.privamesh.desktop.data.DesktopMessenger
+import org.privamesh.desktop.data.DesktopDirectory
 import org.privamesh.desktop.data.DesktopProfile
 import org.privamesh.desktop.data.QrCode
 import org.privamesh.desktop.data.DemoSeed
@@ -144,16 +146,34 @@ class AppState(
     val selectedContact: Contact?
         get() = contacts.firstOrNull { it.id == selectedContactId }
 
-    /** The card other people add: address, public bundle, and a chosen name. */
+    /**
+     * The card other people add: address, public bundle, and a chosen name.
+     *
+     * The bundle is signed by the wallet that owns the address, exactly as iOS
+     * does it. Without that signature a scanner has no way to tell a real card
+     * from one someone swapped the keys in, and the registry rejects it outright.
+     */
     private val myCard: ContactCard?
         get() {
             val account = account ?: return null
+            val bundle = runCatching {
+                account.identity.prekeyBundle().walletSigned(account.address, account.feeWallet.seed)
+            }.getOrElse { account.identity.prekeyBundle() }
+
             return ContactCard(
                 address = account.address,
-                bundle = account.identity.prekeyBundle().base64Encoded,
+                bundle = bundle.base64Encoded,
                 profile = profile?.snapshot(),
             )
         }
+
+    /** The custom-scheme form, which opens the app directly when it is installed. */
+    val myAppLink: String?
+        get() = myCard?.let { InviteLink.appUrl(it) }
+
+    /** The card as the app accepts it pasted: base64, the same string a QR carries. */
+    val myCardCode: String?
+        get() = myCard?.qrPayload
 
     /** My own invite link, for handing to someone. Carries the public bundle only. */
     val myInviteLink: String?
@@ -163,7 +183,12 @@ class AppState(
     val myQrPayload: String?
         get() = myCard?.qrPayload
 
-    /** What this account calls itself. Not verified by anything, and never identity. */
+    /**
+     * What this account calls itself. Not verified by anything, and never identity.
+     *
+     * Empty until an account is adopted, then the generated handle unless the user
+     * typed their own - the same one the phones derive from this address.
+     */
     var myNickname by mutableStateOf("")
         private set
 
@@ -242,6 +267,24 @@ class AppState(
     private var idleJob: Job? = null
     private var lockoutJob: Job? = null
 
+    /** Looking someone up by handle, and being findable by one. */
+    private var directory: DesktopDirectory? = null
+
+    /** What a registry search is doing right now, for the add-contact panel. */
+    var searchState by mutableStateOf<SearchState>(SearchState.Idle)
+        private set
+
+    sealed interface SearchState {
+        data object Idle : SearchState
+        data object Searching : SearchState
+        data class Found(val handle: String, val address: String) : SearchState
+        data class NotFound(val query: String) : SearchState
+    }
+
+    /** Whether this account's handle is published where a phone can find it. */
+    var publishState by mutableStateOf<String?>(null)
+        private set
+
     private var messenger: DesktopMessenger? = null
     private var wallet: FeeWallet? = null
 
@@ -272,11 +315,12 @@ class AppState(
     private suspend fun adopt(account: DesktopAccount) {
         this.account = account
         profile = DesktopProfile(account.address).also {
-            myNickname = it.nickname
+            myNickname = it.displayName()
             myBio = it.bio
         }
         messenger = DesktopMessenger(store, account, chain, chain)
         wallet = FeeWallet(chain, account.address)
+        directory = DesktopDirectory(account, chain)
         screen = Screen.Main
         refreshContacts()
         refreshBalance()
@@ -593,7 +637,9 @@ class AppState(
     fun setNickname(value: String) {
         val profile = profile ?: return
         profile.nickname = value
-        myNickname = profile.nickname
+        // Back to the generated handle when the field is cleared, rather than to
+        // nothing: an account with no name at all is one nobody can refer to.
+        myNickname = profile.displayName()
     }
 
     fun setBio(value: String) {
@@ -679,7 +725,9 @@ class AppState(
                     queries.upsertContact(
                         id = card.address,
                         displayName = card.profile?.nickname?.takeIf { it.isNotBlank() }
-                            ?: card.address.take(8),
+                            // The same generated handle iOS and Android show for
+                            // this address, so one person is one name everywhere.
+                            ?: org.privamesh.messaging.Nicknames.generate(card.address),
                         prekeyBundleBase64 = card.bundle,
                         sessionData = null, myEphemeralKeyData = null, isSessionEstablished = 0L,
                         stealthRoot = null, isInitiator = 0L, sendIndex = 0L, recvIndex = 0L,
@@ -758,6 +806,64 @@ class AppState(
      * A desktop rarely has a camera pointed at the other person's phone, so the
      * realistic path is a screenshot or a photo: copy the image, or pick the file.
      */
+    /**
+     * Look someone up by the handle they published.
+     *
+     * The registry is a public chain address, so this is a read of Solana rather
+     * than a request to us. It only finds people who published - the handle is
+     * derived from an address and is the same everywhere, but nothing is written
+     * anywhere until someone chooses to publish it.
+     */
+    fun search(query: String) {
+        val directory = directory ?: return
+        if (query.isBlank()) {
+            notice = "Type a handle to look for."
+            return
+        }
+
+        searchState = SearchState.Searching
+        scope.launch {
+            val card = withContext(Dispatchers.IO) { runCatching { directory.find(query) }.getOrNull() }
+            searchState = if (card == null) {
+                SearchState.NotFound(query.trim())
+            } else {
+                addContact(card.qrPayload)
+                SearchState.Found(query.trim(), card.address)
+            }
+        }
+    }
+
+    fun clearSearch() {
+        searchState = SearchState.Idle
+    }
+
+    /**
+     * Publish this account's handle so someone on a phone can find it.
+     *
+     * Costs one transaction and is permanent, so it is never automatic: the
+     * registry is public, and a handle published there ties that name to this
+     * address for good.
+     */
+    fun publishHandle() {
+        val directory = directory ?: return
+        publishState = "Publishing..."
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { directory.publish(myNickname.ifBlank { Nicknames.generate(account?.address.orEmpty()) }) }
+            }
+            publishState = result.fold(
+                onSuccess = { inner ->
+                    inner.fold(
+                        onSuccess = { "Published. People can find you by name now." },
+                        onFailure = { "Could not publish: ${it.message ?: "unknown error"}" },
+                    )
+                },
+                onFailure = { "Could not publish: ${it.message ?: "unknown error"}" },
+            )
+            refreshBalance()
+        }
+    }
+
     fun addContactFromImage(file: java.io.File? = null) {
         scope.launch {
             val payload = withContext(Dispatchers.IO) {

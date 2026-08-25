@@ -24,9 +24,41 @@ import androidx.compose.ui.unit.sp
 fun AddContactPanel(state: AppState, onClose: () -> Unit) {
     var input by remember { mutableStateOf("") }
 
+    var handle by remember { mutableStateOf("") }
+
     OverlayPanel(title = "Add a contact", onClose = onClose) {
+        // Search first: it is the only way in that needs nothing from the other
+        // person at the moment you do it.
+        FieldLabel("Find them by handle")
+        InputBox(handle, "SilentFox4821") { handle = it; state.clearSearch() }
+        Spacer(Modifier.height(12.dp))
+        PrimaryButton("Search", icon = Icon.SEARCH, fillWidth = true) { state.search(handle) }
+
+        when (val search = state.searchState) {
+            AppState.SearchState.Idle -> Unit
+            AppState.SearchState.Searching -> {
+                Spacer(Modifier.height(12.dp))
+                Explain("Reading the registry...")
+            }
+            is AppState.SearchState.Found -> {
+                Spacer(Modifier.height(12.dp))
+                Explain("Added ${search.handle}.")
+            }
+            is AppState.SearchState.NotFound -> {
+                Spacer(Modifier.height(12.dp))
+                Explain(
+                    "Nobody has published \"${search.query}\". A handle only becomes " +
+                        "searchable once its owner publishes it, which costs them one " +
+                        "transaction. Ask them for a link or a QR instead.",
+                )
+            }
+        }
+
+        PanelDivider()
         FieldLabel("Paste their invite link")
-        InputBox(input, "https://privamesh.org/i/...", height = 72.dp, monospace = true) {
+        // Takes a link in either form and a pasted card code, because people send
+        // whichever one their app gave them.
+        InputBox(input, "https://privamesh.org/i/... or a pasted card", height = 72.dp, monospace = true) {
             input = it
         }
 
@@ -66,6 +98,15 @@ fun AddContactPanel(state: AppState, onClose: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             GhostButton("Copy invite link", icon = Icon.COPY, fillWidth = true) {
                 state.copyToClipboard(link)
+            }
+            Spacer(Modifier.height(8.dp))
+            // The card itself, for when a link does not survive the trip: some
+            // messengers mangle long URLs, and a phone that has never opened this
+            // domain will send the link to a browser rather than to the app.
+            state.myCardCode?.let { code ->
+                GhostButton("Copy card code", icon = Icon.COPY, fillWidth = true) {
+                    state.copyToClipboard(code)
+                }
             }
         }
     }

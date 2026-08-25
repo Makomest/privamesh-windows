@@ -282,7 +282,7 @@ private fun ContactRow(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    contact.displayName.ifBlank { contact.id.take(8) },
+                    contact.displayName.ifBlank { org.privamesh.messaging.Nicknames.generate(contact.id) },
                     color = Orbit.label,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,

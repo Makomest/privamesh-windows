@@ -27,7 +27,6 @@ dependencies {
     // this Dispatchers.Main has nowhere to post back to.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     implementation(compose.material3)
-    implementation(compose.materialIconsExtended)
 
     implementation(project(":core-desktop-data"))
     implementation("org.privamesh:core-crypto")
@@ -131,7 +130,6 @@ dependencies {
     windowsRuntimeClasspath(compose.desktop.windows_x64)
     windowsRuntimeClasspath("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     windowsRuntimeClasspath(compose.material3)
-    windowsRuntimeClasspath(compose.materialIconsExtended)
     windowsRuntimeClasspath(project(":core-desktop-data"))
     windowsRuntimeClasspath("org.privamesh:core-crypto")
     windowsRuntimeClasspath("org.privamesh:core-chain")
@@ -287,6 +285,86 @@ val windowsModules = listOf(
     "jdk.crypto.ec",
     "jdk.unsupported",
 )
+
+/**
+ * One self-extracting installer, for people who download it from a web page.
+ *
+ * A zip full of files with a .cmd inside is fine for someone who was told what
+ * to run. It is not what a person expects from a download link: they expect one
+ * file, and they expect double-clicking it to install the thing.
+ *
+ * The 7-Zip SFX stub does exactly that and nothing else: it unpacks to a temp
+ * folder and runs the installer script, which is the same per-user script the
+ * zip carries. No elevation, no service, no registry beyond the uninstall entry
+ * the script writes for the current user.
+ *
+ * jpackage would produce a nicer MSI, but it cannot cross-compile, and this
+ * build runs on macOS. See packaging/README.md.
+ */
+val windowsInstaller by tasks.registering {
+    group = "distribution"
+    description = "Build PrivaMesh-Setup-<version>.exe (needs -Psevenzip=<7zz>)"
+    dependsOn(portableWindows)
+
+    val outFile = layout.buildDirectory.file("distributions/PrivaMesh-Setup-$appVersion.exe")
+    outputs.file(outFile)
+
+    doLast {
+        val sevenZip = (project.findProperty("sevenzip") as String?)
+            ?: error("-Psevenzip=<path to 7zz> is required to build the installer")
+        val stub = rootProject.file("packaging/sfx/7z.sfx")
+        require(stub.isFile) { "missing ${stub.path}" }
+
+        val staged = layout.buildDirectory.dir("portable-windows").get().asFile
+        val archive = File(temporaryDir, "payload.7z")
+        archive.delete()
+
+        // Solid LZMA2: the runtime is mostly text and class files, and this takes
+        // the download from ~127 MB to well under half of it.
+        project.exec {
+            workingDir = staged
+            commandLine(sevenZip, "a", "-t7z", "-m0=lzma2", "-mx=9", "-ms=on", archive.absolutePath, "PrivaMesh")
+        }
+
+        // The config the stub reads. RunProgram is what makes this an installer
+        // rather than an unpacker. Built line by line because the value needs
+        // literal quotes and backslashes, and a Kotlin raw string fighting with
+        // 7-Zip's escaping is how this ends up shipping a broken config.
+        val quote = "\""
+        // A path relative to where the stub unpacked, not an absolute one.
+        //
+        // The temp path contains the user's name, which contains a space often
+        // enough to matter, and quoting it inside this config is a guess about
+        // the stub's escaping that cannot be tested from here. A relative path
+        // has nothing to quote. Install.cmd finds its own folder through %~dp0.
+        //
+        // Not hidcon either: the installer asks where to put the app and whether
+        // to make a Desktop shortcut, then prints the self-check. A hidden
+        // console leaves a person staring at nothing while a prompt they cannot
+        // see waits for an answer.
+        val runProgram = "RunProgram=" + quote + "PrivaMesh\\Install.cmd" + quote
+
+        val config = File(temporaryDir, "config.txt").apply {
+            writeText(
+                listOf(
+                    ";!@Install@!UTF-8!",
+                    "Title=" + quote + "PrivaMesh " + appVersion + quote,
+                    "BeginPrompt=" + quote + "Install PrivaMesh " + appVersion + "?" + quote,
+                    runProgram,
+                    ";!@InstallEnd@!",
+                ).joinToString("\r\n") + "\r\n",
+            )
+        }
+
+        val out = outFile.get().asFile
+        out.parentFile.mkdirs()
+        out.outputStream().use { sink ->
+            listOf(stub, config, archive).forEach { part -> part.inputStream().use { it.copyTo(sink) } }
+        }
+
+        logger.lifecycle("installer: ${out.path} (${out.length() / 1024 / 1024} MB)")
+    }
+}
 
 val portableWindowsZip by tasks.registering(Zip::class) {
     group = "distribution"

@@ -15,10 +15,30 @@ each binary, and writes `SHA256SUMS.txt` next to them.
 
 ## What ships
 
-| File | Who it is for |
-|---|---|
-| `PrivaMesh-<version>.exe` | Everyone. Double-click, per-user install, no admin prompt. |
-| `PrivaMesh-<version>.msi` | Managed machines and anyone deploying by policy. |
+| File | Who it is for | Built by |
+|---|---|---|
+| `PrivaMesh-Setup-<version>.exe` | Everyone. One file, double-click, per-user install, no admin prompt. | `windowsInstaller`, anywhere |
+| `PrivaMesh-<version>-windows-x64-portable.zip` | Anyone who would rather unpack it themselves. | `portableWindowsZip`, anywhere |
+| `PrivaMesh-<version>.msi` | Managed machines and anyone deploying by policy. | `packageMsi`, on Windows only |
+
+### The self-extracting installer
+
+```
+./gradlew :app-desktop:windowsInstaller \
+    -PwinJdk=/path/to/windows-jdk-21 \
+    -Plaunch4j=/path/to/launch4j \
+    -Psevenzip=/path/to/7zz
+```
+
+7-Zip's SFX stub (`packaging/sfx/7z.sfx`, committed and checksummed) is
+prepended to a solid LZMA2 archive plus a small config. Running it unpacks to a
+temporary folder and starts `Install.cmd` - the same per-user script the zip
+carries, so there is one installation path rather than two.
+
+The config uses a path relative to the unpacked folder and does NOT hide the
+console. Both are deliberate: the temp path contains the user's name and often a
+space, and the installer asks questions and prints the self-check, which nobody
+can answer or read behind a hidden window.
 
 Both bundle a stripped Java runtime, so there is no "install Java first". The
 module list lives in `app-desktop/build.gradle.kts`; adding a dependency that

@@ -33,6 +33,12 @@ class DesktopStore(val root: Path) {
     /** Secrets: DPAPI on Windows, the loud dev store elsewhere. */
     val secrets = SecretStores.forThisPlatform(root.resolve("secrets"))
 
+    /**
+     * Seals what goes into the database: ratchet state, stealth roots and message
+     * text. Without it the file is ordinary SQLite with the conversations in it.
+     */
+    val vault = LocalVault(secrets)
+
     /** Brute-force counters. Not secrets - they only need to survive a restart. */
     private val attemptStore = PreferencesAttemptStore(root)
     val attempts: AttemptStore = attemptStore

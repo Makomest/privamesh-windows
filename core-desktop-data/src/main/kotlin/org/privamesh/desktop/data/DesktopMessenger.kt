@@ -65,7 +65,7 @@ class DesktopMessenger(
         val balance = runCatching { transport.balanceLamports(account.address) }.getOrNull()
         if (balance != null && balance < FEE_FLOOR_LAMPORTS) return SendResult.OutOfFunds
 
-        val state = Conversations.sessionState(contact)
+        val state = Conversations.sessionState(store, contact)
         val outgoing = runCatching { engine.encrypt(ChatPayload.text(text), state) }
             .getOrElse { return SendResult.Failed("could not encrypt: ${it.message}") }
 
@@ -80,7 +80,7 @@ class DesktopMessenger(
 
         val id = UUID.randomUUID().toString()
         q.insertMessage(
-            id = id, contactId = contactId, body = text, photoKey = null,
+            id = id, contactId = contactId, body = storedBody(text), photoKey = null,
             isOutgoing = 1L, sentAt = System.currentTimeMillis(), status = "sent",
             isRead = 1L, kind = "text", feeLamports = null, deliverySeconds = null,
         )
@@ -111,7 +111,7 @@ class DesktopMessenger(
 
         for (contact in q.establishedContacts(account.address).executeAsList()) {
             scanned++
-            val state = Conversations.sessionState(contact)
+            val state = Conversations.sessionState(store, contact)
             val seen = q.messagesFor(contact.id).executeAsList().map { it.id }.toSet()
 
             val result = runCatching { scanner.scan(state, seen) }.getOrNull() ?: continue
@@ -125,7 +125,7 @@ class DesktopMessenger(
                 q.insertMessage(
                     id = message.signature,
                     contactId = contact.id,
-                    body = message.payload.body,
+                    body = storedBody(message.payload.body),
                     photoKey = message.payload.photoKey,
                     isOutgoing = 0L,
                     // Block time is in seconds and can be absent on a very fresh
@@ -197,7 +197,7 @@ class DesktopMessenger(
             q.insertMessage(
                 id = message.signature,
                 contactId = state.contactAddress,
-                body = message.payload.body,
+                body = storedBody(message.payload.body),
                 photoKey = message.payload.photoKey,
                 isOutgoing = 0L,
                 sentAt = message.blockTimeSeconds?.times(1000) ?: System.currentTimeMillis(),
@@ -211,6 +211,16 @@ class DesktopMessenger(
         }
         return stored
     }
+
+    /**
+     * Message text as it goes into the database.
+     *
+     * Sealed and then base64'd, because the column is TEXT. The file is ordinary
+     * SQLite sitting in %APPDATA%: anything running as this user can open it, and
+     * the messages were the first thing in there.
+     */
+    private fun storedBody(text: String): String =
+        java.util.Base64.getEncoder().encodeToString(store.vault.sealText(text))
 
     /** True when this opener has already been accepted from this contact. */
     private fun org.privamesh.desktop.db.Contact.hasConsumedInit(digest: ByteArray): Boolean {

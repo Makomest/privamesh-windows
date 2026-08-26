@@ -71,9 +71,19 @@ class SessionInitReplayTest {
 
         // And the live session is untouched: accepting the replay would roll the
         // ratchet back, which is what stops later genuine messages decrypting.
+        //
+        // Compared after opening, not as stored bytes: every seal uses a fresh
+        // nonce, so identical state is identical only once decrypted.
         val afterReplay = storeB.db.schemaQueries.contactById(alice.address).executeAsOne()
-        assertContentEquals(afterFirst.sessionData, afterReplay.sessionData, "the ratchet was replaced")
-        assertContentEquals(afterFirst.stealthRoot, afterReplay.stealthRoot)
+        assertContentEquals(
+            afterFirst.sessionData?.let { storeB.vault.open(it) },
+            afterReplay.sessionData?.let { storeB.vault.open(it) },
+            "the ratchet was replaced",
+        )
+        assertContentEquals(
+            afterFirst.stealthRoot?.let { storeB.vault.open(it) },
+            afterReplay.stealthRoot?.let { storeB.vault.open(it) },
+        )
     }
 
     /** The conversation still works afterwards, which is the other half of the fix. */
@@ -100,7 +110,8 @@ class SessionInitReplayTest {
         aliceApp.send(bob.address, "second")
         assertEquals(1, bobApp.receive().stored, "the replay broke the live session")
 
-        val bodies = storeB.db.schemaQueries.messagesFor(alice.address).executeAsList().map { it.body }
+        val bodies = storeB.db.schemaQueries.messagesFor(alice.address).executeAsList()
+            .map { storeB.vault.readBody(it.body) }
         assertEquals(listOf("first", "second"), bodies)
     }
 

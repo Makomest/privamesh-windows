@@ -917,7 +917,7 @@ class AppState(
         contacts = rows
         summaries = summaryRows.associate { row ->
             row.contactId to ConversationSummary(
-                preview = row.lastBody.orEmpty(),
+                preview = row.lastBody?.let { store.vault.readBody(it) }.orEmpty(),
                 outgoing = (row.lastOutgoing ?: 0L) != 0L,
                 at = row.lastAt,
                 unread = row.unread,
@@ -928,7 +928,10 @@ class AppState(
     private suspend fun refreshMessages() {
         val contactId = selectedContactId
         messages = if (contactId == null) emptyList() else withContext(Dispatchers.IO) {
+            // Bodies are sealed on disk, so they are opened on the way to the
+            // screen rather than left as base64 in front of the user.
             store.db.schemaQueries.messagesFor(contactId).executeAsList()
+                .map { it.copy(body = store.vault.readBody(it.body)) }
         }
     }
 

@@ -10,12 +10,20 @@ import org.privamesh.messaging.SessionState
  */
 object Conversations {
 
-    fun sessionState(contact: Contact): SessionState = SessionState(
+    /**
+     * Read a stored session back.
+     *
+     * The ratchet, the ephemeral key and the stealth root are sealed on disk: the
+     * ratchet is not merely a record of the conversation, it decrypts what comes
+     * next on that chain, and the database file used to hold all three in the
+     * clear for any process running as this user.
+     */
+    fun sessionState(store: DesktopStore, contact: Contact): SessionState = SessionState(
         contactAddress = contact.id,
         prekeyBundleBase64 = contact.prekeyBundleBase64,
-        ratchetJson = contact.sessionData?.let { String(it, Charsets.UTF_8) },
-        myEphemeralPrivate = contact.myEphemeralKeyData,
-        stealthRoot = contact.stealthRoot,
+        ratchetJson = contact.sessionData?.let { store.vault.openText(it) },
+        myEphemeralPrivate = contact.myEphemeralKeyData?.let { store.vault.open(it) },
+        stealthRoot = contact.stealthRoot?.let { store.vault.open(it) },
         isInitiator = contact.isInitiator != 0L,
         sendIndex = contact.sendIndex.toInt(),
         recvIndex = contact.recvIndex.toInt(),
@@ -30,9 +38,9 @@ object Conversations {
      */
     fun save(store: DesktopStore, state: SessionState) {
         store.db.schemaQueries.saveSession(
-            sessionData = state.ratchetJson?.toByteArray(Charsets.UTF_8),
-            myEphemeralKeyData = state.myEphemeralPrivate,
-            stealthRoot = state.stealthRoot,
+            sessionData = state.ratchetJson?.let { store.vault.sealText(it) },
+            myEphemeralKeyData = state.myEphemeralPrivate?.let { store.vault.seal(it) },
+            stealthRoot = state.stealthRoot?.let { store.vault.seal(it) },
             isInitiator = if (state.isInitiator) 1L else 0L,
             sendIndex = state.sendIndex.toLong(),
             recvIndex = state.recvIndex.toLong(),

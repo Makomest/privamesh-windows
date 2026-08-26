@@ -64,7 +64,9 @@ class MessengerTest {
         assertEquals(1, bobApp.receive().stored, "the message did not arrive")
 
         val inbox = storeB.db.schemaQueries.messagesFor(alice.address).executeAsList()
-        assertEquals("hey, does this thing work", inbox.single().body)
+        // Read through the vault: bodies are sealed on disk now, which is the
+        // whole point of LocalVault.
+        assertEquals("hey, does this thing work", storeB.vault.readBody(inbox.single().body))
         assertEquals(0L, inbox.single().isOutgoing)
         assertEquals(0L, inbox.single().isRead, "an arrival starts unread")
     }
@@ -82,7 +84,7 @@ class MessengerTest {
         assertEquals(1, aliceApp.receive().stored)
         val received = storeA.db.schemaQueries.messagesFor(bob.address).executeAsList()
             .filter { it.isOutgoing == 0L }
-        assertEquals("second", received.single().body)
+        assertEquals("second", storeA.vault.readBody(received.single().body))
     }
 
     @Test
@@ -92,7 +94,8 @@ class MessengerTest {
         listOf("one", "two", "three").forEach { aliceApp.send(bob.address, it) }
 
         assertEquals(3, bobApp.receive().stored)
-        val bodies = storeB.db.schemaQueries.messagesFor(alice.address).executeAsList().map { it.body }
+        val bodies = storeB.db.schemaQueries.messagesFor(alice.address).executeAsList()
+            .map { storeB.vault.readBody(it.body) }
         assertEquals(listOf("one", "two", "three"), bodies)
     }
 

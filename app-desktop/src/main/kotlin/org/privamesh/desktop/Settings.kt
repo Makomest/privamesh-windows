@@ -229,6 +229,16 @@ private fun CardPage(state: AppState) {
             "public registry on Solana so someone can find you by typing it. It " +
             "costs one message and cannot be taken back.",
     )
+    Spacer(Modifier.height(10.dp))
+    Explain(
+        "It also costs privacy, and the amount is specific. The record ties your " +
+            "handle to your public key, and that same key appears in the clear in " +
+            "the first message of every conversation you start. Anyone reading the " +
+            "chain can then see that you began a conversation with a particular " +
+            "person - not what you said, but who and when. Without a published " +
+            "record, the same first message names nobody.",
+        dim = true,
+    )
     state.publishState?.let {
         Spacer(Modifier.height(10.dp))
         Explain(it)

@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -222,6 +224,8 @@ fun InputBox(
     placeholder: String,
     height: Dp = 42.dp,
     monospace: Boolean = false,
+    /** Read by screen readers and by the UI tests. Defaults to the placeholder. */
+    label: String = placeholder,
     onValueChange: (String) -> Unit,
 ) {
     val feedback = rememberFeedback()
@@ -256,7 +260,10 @@ fun InputBox(
             ),
             cursorBrush = SolidColor(Orbit.label),
             interactionSource = feedback.interactionSource,
-            modifier = Modifier.fillMaxWidth(),
+            // The placeholder is drawn as separate text, so without this the field
+            // itself has no name at all - nothing for a screen reader to announce
+            // and nothing for a test to aim at.
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
         )
     }
 }
@@ -266,6 +273,8 @@ fun InputBox(
 fun DigitsBox(
     value: String,
     enabled: Boolean = true,
+    /** Read by screen readers and by the UI tests; the field shows only dots. */
+    label: String = "Passcode",
     onSubmit: () -> Unit = {},
     onValueChange: (String) -> Unit,
 ) {
@@ -297,7 +306,8 @@ fun DigitsBox(
                 Orbit.hairline.copy(alpha = 0.5f + 0.5f * feedback.lift),
                 RoundedCornerShape(10.dp),
             )
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(horizontal = 14.dp, vertical = 13.dp)
+            .semantics { contentDescription = label },
     )
 }
 

@@ -25,6 +25,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -628,7 +630,9 @@ private fun Composer(onSend: (String) -> Unit) {
                 cursorBrush = SolidColor(Orbit.label),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { submit() }),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "Message" },
             )
             // Only once it matters: a counter on an empty box is noise, but a
             // message cut off at the padding limit without warning is worse.
@@ -660,7 +664,8 @@ private fun Composer(onSend: (String) -> Unit) {
                     enabled = ready,
                     interactionSource = feedback.interactionSource,
                     indication = null,
-                ) { submit() },
+                ) { submit() }
+                .semantics { contentDescription = "Send" },
         ) {
             Icon(Icon.SEND, size = 16.dp, tint = if (ready) Orbit.ink else Orbit.label3)
         }

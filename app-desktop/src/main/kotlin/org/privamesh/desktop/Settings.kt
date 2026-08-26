@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +82,9 @@ fun SettingsPanel(state: AppState, onClose: () -> Unit) {
         }
     }
 }
+
+/** Long enough to cover typing, short enough that closing the panel keeps it. */
+private const val SAVE_DELAY_MILLIS = 400L
 
 private fun title(page: SettingsPage): String = when (page) {
     SettingsPage.ROOT -> "Settings"
@@ -165,17 +169,30 @@ private fun ProfilePage(state: AppState) {
     var nickname by remember { mutableStateOf(state.myNickname) }
     var bio by remember { mutableStateOf(state.myBio) }
 
+    // Saved after a pause, not on every keystroke.
+    //
+    // Each save writes to the preference store and flushes it, which is a
+    // synchronous disk write on the thread drawing the screen. Doing that per
+    // character makes typing a name stutter, and it is the sort of thing that
+    // only shows up on a slow disk - or in a test that hangs.
+    LaunchedEffect(nickname) {
+        delay(SAVE_DELAY_MILLIS)
+        state.setNickname(nickname)
+    }
+    LaunchedEffect(bio) {
+        delay(SAVE_DELAY_MILLIS)
+        state.setBio(bio)
+    }
+
     FieldLabel("Name")
     InputBox(nickname, "What people see when you write to them") {
         nickname = it.take(32)
-        state.setNickname(nickname)
     }
 
     Spacer(Modifier.height(16.dp))
     FieldLabel("About")
     InputBox(bio, "One line, optional", height = 64.dp) {
         bio = it.take(140)
-        state.setBio(bio)
     }
 
     Spacer(Modifier.height(10.dp))

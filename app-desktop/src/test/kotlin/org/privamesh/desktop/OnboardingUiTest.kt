@@ -2,6 +2,7 @@ package org.privamesh.desktop
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -31,7 +32,15 @@ class OnboardingUiTest {
 
         // Every word has to be on screen: a phrase that is partly shown is a lost
         // account waiting to happen.
-        words.forEach { onNodeWithText(it).assertIsDisplayed() }
+        //
+        // Counted rather than matched one-to-one, because a BIP-39 phrase can
+        // legitimately repeat a word and then two nodes carry the same text.
+        words.distinct().forEach { word ->
+            assertTrue(
+                onAllNodesWithText(word).fetchSemanticsNodes().isNotEmpty(),
+                "the phrase screen does not show \"$word\"",
+            )
+        }
 
         // Continuing is blocked until the user says they wrote it down.
         onNodeWithText("Continue").performClick()

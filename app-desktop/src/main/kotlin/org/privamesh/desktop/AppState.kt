@@ -223,9 +223,25 @@ class AppState(
     /** The app passcode. Shared with the phones' logic, storage is this machine's. */
     private val passcodes = PasscodeVault(store.secrets, store.attempts)
 
-    val isPasscodeSet: Boolean get() = passcodes.isPasscodeSet
+    /**
+     * Whether a passcode is set, as Compose state rather than a live query.
+     *
+     * These were plain getters onto the vault. Nothing recomposed when they
+     * changed, so setting a passcode left the Security page showing "Set a
+     * passcode" and no duress row until something else happened to redraw the
+     * screen - which reads as "it did not work".
+     */
+    var isPasscodeSet by mutableStateOf(passcodes.isPasscodeSet)
+        private set
 
-    val isDuressSet: Boolean get() = passcodes.isDuressSet
+    var isDuressSet by mutableStateOf(passcodes.isDuressSet)
+        private set
+
+    /** Re-read both after anything that could have changed them. */
+    private fun refreshLockState() {
+        isPasscodeSet = passcodes.isPasscodeSet
+        isDuressSet = passcodes.isDuressSet
+    }
 
     /** Set while the lock screen is refusing attempts. */
     var lockNotice by mutableStateOf<String?>(null)
@@ -560,6 +576,7 @@ class AppState(
         lockNotice = null
 
         runCatching { store.wipe() }
+        refreshLockState()
 
         // Straight to the first-run screen, as if nothing had ever been here.
         screen = Screen.Welcome
@@ -588,6 +605,7 @@ class AppState(
         }
         val stored = passcodes.setPasscode(new, length = new.length, replaceExisting = alreadySet)
         notice = if (stored) null else "Could not save the passcode on this machine."
+        refreshLockState()
         return stored
     }
 
@@ -598,6 +616,7 @@ class AppState(
         }
         passcodes.wipe()
         notice = null
+        refreshLockState()
         return true
     }
 
@@ -618,6 +637,7 @@ class AppState(
             return false
         }
         val stored = passcodes.setDuressPasscode(duress, currentPasscode)
+        refreshLockState()
         notice = when {
             stored -> null
             duress == currentPasscode -> "The duress code has to be different from your passcode."
@@ -628,6 +648,7 @@ class AppState(
 
     fun removeDuressPasscode(currentPasscode: String): Boolean {
         val removed = passcodes.removeDuressPasscode(currentPasscode)
+        refreshLockState()
         notice = if (removed) null else "That is not your current passcode."
         return removed
     }

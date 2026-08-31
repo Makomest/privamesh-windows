@@ -60,3 +60,7 @@ The licence covers the code in this repository. It is not permission to use the
 name PrivaMesh or the logo for a fork. `reference/swift-core/` is a read-only
 snapshot of the iOS client, under the same licence:
 https://github.com/Makomest/PrivaMesh
+
+One file is not ours: `packaging/sfx/7z.sfx` is the self-extracting stub from
+the official 7-Zip release, redistributed under its own terms and documented,
+with its hash, in `packaging/sfx/README.md`.

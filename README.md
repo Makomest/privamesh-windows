@@ -51,3 +51,12 @@ that.
 `reference/` is a snapshot from `~/Documents/PrivaMesh-Release` at iOS v1.1. The
 Kotlin core is **not** copied here on purpose - it is consumed from
 `~/Documents/privamesh-android` as a composite build, so it cannot drift.
+
+## License
+
+[MIT](LICENSE). Use it, fork it, ship it, sell it. Keep the copyright notice.
+
+The licence covers the code in this repository. It is not permission to use the
+name PrivaMesh or the logo for a fork. `reference/swift-core/` is a read-only
+snapshot of the iOS client, under the same licence:
+https://github.com/Makomest/PrivaMesh

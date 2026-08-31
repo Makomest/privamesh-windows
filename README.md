@@ -1,66 +1,111 @@
-# privamesh-windows
+# PrivaMesh for Windows
 
-Working folder for the Windows desktop client of PrivaMesh.
+PrivaMesh is a private messenger with no servers and no accounts. Messages are
+encrypted end to end and travel as padded ciphertext on Solana, to a fresh
+one-time address each time. There is no phone number, no email and no database
+holding who talks to whom: your identity is a 12-word recovery phrase generated
+on the machine.
 
-No code yet - this holds the plan and the specification material.
+Keys, contacts and message history stay on the computer, sealed with a key held
+by Windows DPAPI. Nothing is uploaded, and nothing can be restored from us,
+because we hold nothing.
 
-## What's here
+## Install
 
-| Path | What it is |
+The installer and a portable zip are on the
+[releases page](https://github.com/Makomest/PrivaMesh/releases). Windows 10 or 11,
+64-bit. A Java runtime is bundled; nothing else is needed.
+
+The build is not code-signed yet, so SmartScreen will warn you. Check the file
+against `SHA256SUMS.txt` in the release if you would rather verify it than trust
+the click-through.
+
+## A separate account from the phone
+
+The desktop client is its own identity with its own recovery phrase. It does not
+sync with an iPhone account and cannot import one: there is no server to sync
+through. Add your phone as a contact if you want to message yourself.
+
+## You pay the network, we do not
+
+Each message is a Solana transaction and costs about 10,600 lamports, roughly
+$0.0008. The app creates a fee wallet on first run and shows you its address; you
+fund it, and every message spends from it. No subscription, no relay in the path,
+no account with us to bill. When the wallet is empty, sending stops until you top
+it up.
+
+## App lock and the duress code
+
+An optional passcode locks the app, with an escalating cooldown after five wrong
+entries, a lock button and an auto-lock after inactivity.
+
+You can set a second code. Entering it erases every message, contact and key on
+the machine and returns the app to its first-run state, with nothing on screen to
+show which code was typed. It cannot be undone, and it cannot reach the chain:
+ciphertext already published stays there, unreadable.
+
+## Building
+
+```
+./gradlew :app-desktop:run
+```
+
+JDK 17 or newer. The app is Kotlin and Compose Multiplatform, and it builds and
+runs on Windows, macOS and Linux; only the installers are Windows-specific.
+
+The protocol layers are not in this repository. `core-crypto`, `core-chain` and
+`core-messaging` are consumed from
+[privamesh-android](https://github.com/Makomest/privamesh-android) as a composite
+build, so the two clients cannot drift apart. Clone both into the same parent
+directory - `settings.gradle.kts` expects to find `../privamesh-android`.
+
+## Tests
+
+```
+./gradlew test
+```
+
+## Packaging
+
+`packaging/README.md` has the detail. In short: the self-extracting installer and
+the portable zip build anywhere, an MSI needs a Windows machine with WiX, and
+`packaging/build-release.ps1` runs the tests, builds both installers, proves the
+packaged app starts, signs each binary and writes the checksums.
+
+## Layout
+
+| Path | What it holds |
 |---|---|
-| `PORT-PLAN.md` | The plan: stack, landscape layout, phases, installer, and the four hard problems |
-| `AGENT-PROMPT.md` | Ready-to-paste prompt to start the work in a fresh agent session |
-| `reference/swift-core/` | iOS crypto, protocol and chain code - **the specification** |
-| `reference/swift-models/` | `Contact` and `ChatMessage`, the store schema |
-| `reference/relay/` | The Cloudflare Worker the desktop talks to (no secrets) |
-| `reference/docs/` | Whitepaper |
+| `app-desktop` | The Compose Desktop app: window, panels, settings, installer tasks |
+| `core-desktop-data` | SQLDelight store, DPAPI-backed secrets, the local vault |
+| `packaging` | Installer scripts, icon, the self-extracting stub |
+| `reference/` | A read-only snapshot of the iOS source, which is the protocol specification |
 
-## The short version
+## Security
 
-The Android port keeps its protocol layers as plain JVM Kotlin with no Android
-dependencies: `core-crypto`, `core-chain` and `core-messaging`, about **7 000
-lines**. Those run on the desktop unchanged, which decides the stack - Kotlin with
-Compose Multiplatform - and cuts the work roughly in half compared with Android.
+Report vulnerabilities to **privamesh@proton.me** with `security` in the subject,
+not as a public issue. Confirmed findings are paid; the policy, the scope and the
+list of issues already reported and fixed are in
+[SECURITY.md](https://github.com/Makomest/PrivaMesh/blob/main/SECURITY.md).
 
-What is actually new: a landscape two-pane layout, a desktop storage layer
-(SQLDelight instead of Room), Windows key protection (DPAPI instead of Keystore),
-packaging (jpackage producing a signed MSI with a bundled JRE), and a different
-payment model.
+There has been no independent security audit. The primitives are well studied,
+this implementation of them is not. What PrivaMesh does not protect you from is
+listed at [privamesh.org/limitations](https://privamesh.org/limitations).
 
-**The desktop pays its own way.** No subscription, and no relay in the path at
-all: the client creates a Solana fee wallet, the user funds it, and each message
-pays its own network fee (~$0.0008, so about 6 000 messages for $5). A phone
-subscription cannot carry over - it is proven with an Apple receipt that does not
-exist on Windows - and binding it to the account would undo the unlinkability the
-blind tokens are there to provide. See PORT-PLAN.md §2.5.
+## Cryptography notice
 
-**Estimate: 8-9 weeks** for one Kotlin developer.
-
-One thing the desktop makes easier rather than harder: there is no Doze and no
-background execution limit, so the simple 8-second polling loop from iOS works
-as-is. Android's delivery compromise does not need to be inherited.
-
-## First step
-
-Read `PORT-PLAN.md`, then Phase 0: prove the Android core modules compile and
-their interop vector tests pass inside this project. Everything else builds on
-that.
-
-## Note on the reference
-
-`reference/` is a snapshot from `~/Documents/PrivaMesh-Release` at iOS v1.1. The
-Kotlin core is **not** copied here on purpose - it is consumed from
-`~/Documents/privamesh-android` as a composite build, so it cannot drift.
+This distribution includes cryptographic software. The country you are in may
+restrict the import, possession, use or re-export of encryption software. Check
+your own laws before using or redistributing it.
 
 ## License
 
 [MIT](LICENSE). Use it, fork it, ship it, sell it. Keep the copyright notice.
 
-The licence covers the code in this repository. It is not permission to use the
-name PrivaMesh or the logo for a fork. `reference/swift-core/` is a read-only
-snapshot of the iOS client, under the same licence:
-https://github.com/Makomest/PrivaMesh
+The licence covers the code here. It is not permission to use the name PrivaMesh
+or the logo for a fork. `reference/swift-core/` is a snapshot of the
+[iOS client](https://github.com/Makomest/PrivaMesh), under the same licence.
 
-One file is not ours: `packaging/sfx/7z.sfx` is the self-extracting stub from
-the official 7-Zip release, redistributed under its own terms and documented,
-with its hash, in `packaging/sfx/README.md`.
+One file is not ours: `packaging/sfx/7z.sfx` is the self-extracting stub from the
+official 7-Zip release, redistributed under its own terms and documented, with
+its hash, in `packaging/sfx/README.md`.

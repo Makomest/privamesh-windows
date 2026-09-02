@@ -10,10 +10,10 @@ import kotlin.test.assertTrue
 
 /**
  * Replaying a session opener, end to end.
- *
- * Reported against the iOS client by Mudit (mudit.raj32@gmail.com) on 25 August
+
+ * Reported externally against the iOS client on 25 August
  * 2026; the same receive path is here and on Android.
- *
+
  * A session-init carries everything needed to derive the shared secret, so it
  * decrypts every time it is seen. Replay detection was the transaction signature,
  * and a copy of the same memo in a new transaction has a new signature - so an
@@ -71,7 +71,7 @@ class SessionInitReplayTest {
 
         // And the live session is untouched: accepting the replay would roll the
         // ratchet back, which is what stops later genuine messages decrypting.
-        //
+
         // Compared after opening, not as stored bytes: every seal uses a fresh
         // nonce, so identical state is identical only once decrypted.
         val afterReplay = storeB.db.schemaQueries.contactById(alice.address).executeAsOne()
